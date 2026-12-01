@@ -301,7 +301,7 @@ class ParserTest {
         assertSpanText(source, method.parameters.single(), "x: List[T]")
         assertSpanText(source, method.parameters.single().type, "List[T]")
         assertSpanText(source, method.returnType!!, "Integer")
-        assertSpanText(source, method.body, "=> -(x.Get(1) + 2)")
+        assertSpanText(source, method.body!!, "=> -(x.Get(1) + 2)")
         val unary = (method.body as ExpressionBody).expression as UnaryExpression
         assertSpanText(source, unary, "-(x.Get(1) + 2)")
         val grouped = unary.operand as GroupedExpression
@@ -370,9 +370,13 @@ class ParserTest {
     }
 
     @Test
-    fun `empty programs fail at eof`() {
-        assertErrorAt("", 0)
-        assertErrorAt(" // comment\r\n", 13)
+    fun `empty programs have no classes and an eof span`() {
+        for (source in listOf("", " // comment\r\n")) {
+            val program = parse(source)
+            assertEquals(emptyList<ClassDeclaration>(), program.classes)
+            assertEquals(source.length, program.span.start.offset)
+            assertEquals(program.span.start, program.span.end)
+        }
     }
 
     @Test

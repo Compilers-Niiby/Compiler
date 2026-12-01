@@ -16,7 +16,7 @@ class GreenhouseNight is
     method withinRange(temperature : Real) : Boolean =>
         temperature.GreaterEqual(18).And(temperature.LessEqual(30))
 
-    method main is
+    this is
         println("Enter the starting temperature and the number of hours:")
         var start : readInteger()
         var hours : readInteger()

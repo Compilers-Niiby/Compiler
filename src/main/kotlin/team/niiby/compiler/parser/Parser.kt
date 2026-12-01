@@ -18,10 +18,11 @@ class Parser(private val tokens: List<Token>) {
 
     fun parse(): Program {
         val classes = mutableListOf<ClassDeclaration>()
-        do {
+        while (!check(TokenType.EOF)) {
             classes.add(parseClass())
-        } while (!check(TokenType.EOF))
-        return Program(classes, SourceSpan(classes.first().span.start, classes.last().span.end))
+        }
+        return Program(classes, SourceSpan(classes.firstOrNull()?.span?.start ?: peek().span.start,
+            classes.lastOrNull()?.span?.end ?: peek().span.end))
     }
 
     private fun parseClass(): ClassDeclaration {
@@ -74,7 +75,7 @@ class Parser(private val tokens: List<Token>) {
         val name = consume(TokenType.IDENTIFIER, "a method name")
         val parameters = parseParameters()
         val returnType = if (match(TokenType.COLON)) parseType() else null
-        val body: MethodBody = when {
+        val body: MethodBody? = when {
             match(TokenType.IS) -> {
                 val block = parseBlock()
                 consume(TokenType.END, "'end' after the method body")
@@ -85,7 +86,8 @@ class Parser(private val tokens: List<Token>) {
                 val expression = parseExpression()
                 ExpressionBody(expression, SourceSpan(arrow.span.start, expression.span.end))
             }
-            else -> fail("Expected 'is' or '=>' before the method body")
+            peek().type in setOf(TokenType.METHOD, TokenType.VAR, TokenType.THIS, TokenType.END, TokenType.EOF) -> null
+            else -> fail("Expected 'is', '=>', or a declaration after the method header")
         }
         return MethodDeclaration(
             name.lexeme,

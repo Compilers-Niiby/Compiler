@@ -46,7 +46,7 @@ data class MethodDeclaration(
     val name: String,
     val parameters: List<Parameter>,
     val returnType: TypeReference?,
-    val body: MethodBody,
+    val body: MethodBody?,
     override val span: SourceSpan,
 ) : MemberDeclaration
 

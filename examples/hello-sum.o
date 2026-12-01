@@ -1,5 +1,5 @@
 class HelloSum is
-    method main is
+    this is
         println("Hello, world!")
         println("Enter two integers:")
         var first : readInteger()

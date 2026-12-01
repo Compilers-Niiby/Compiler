@@ -29,6 +29,7 @@ class Optimizer {
                 is VariableDeclaration -> member.copy(initializer = expression(member.initializer))
                 is ConstructorDeclaration -> member.copy(body = block(member.body))
                 is MethodDeclaration -> member.copy(body = when (val body = member.body) {
+                    null -> null
                     is Block -> block(body)
                     is ExpressionBody -> body.copy(expression = expression(body.expression))
                 })

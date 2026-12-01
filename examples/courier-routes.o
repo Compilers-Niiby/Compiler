@@ -25,7 +25,7 @@ class CourierRoutes is
     method quote(parcel : Parcel) : Integer => parcel.receipt().charge()
     method quote(kilometers : Integer) : Integer => kilometers * 2
 
-    method main is
+    this is
         var clinic : ColdParcel(4, 2)
         var grocer : ColdParcel(3)
         var total : quote(clinic) + quote(grocer) + quote(2)

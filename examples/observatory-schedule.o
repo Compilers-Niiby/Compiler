@@ -12,7 +12,7 @@ class ObservatorySchedule is
 
     method setupHours(hours : Integer) : Real => Real(hours).Div(4).Mult(1.5)
 
-    method main is
+    this is
         var clearSky : Boolean(true)
         var primaryOperator : true
         var backupOperator : false

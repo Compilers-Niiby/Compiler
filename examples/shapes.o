@@ -1,4 +1,4 @@
-// Inheritance and a list of the base type. Run: make runFile shapes.o 4 5 3
+// Inheritance and a list of the base type. Run: make runFile shapes.o ShapesDemo 4 5 3
 class Shape is
     var sides : 0
     method area : Real => 0.0
@@ -49,12 +49,14 @@ class ShapesDemo is
     var side : 2.0
 
     this is
+        display()
     end
 
     this(w : Real, h : Real, s : Real) is
         width := w
         height := h
         side := s
+        display()
     end
 
     method totalArea(shapes : List[Shape]) : Real is
@@ -73,7 +75,7 @@ class ShapesDemo is
         return total
     end
 
-    method main is
+    method display is
         var shapes : List[Shape]()
         shapes.append(Rectangle(width, height))
         shapes.append(Square(side))

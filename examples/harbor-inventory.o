@@ -15,7 +15,7 @@ class HarborInventory is
         return total
     end
 
-    method main is
+    this is
         var east : Array[Integer](3)
         east.set(0, 4)
         east.set(1, 6)

@@ -8,7 +8,7 @@ ifneq ($(filter runFile,$(MAKECMDGOALS)),)
 run_file_goal := $(filter-out runFile,$(MAKECMDGOALS))
 ifneq ($(run_file_goal),)
 ifeq ($(filter %.o,$(firstword $(run_file_goal))),)
-$(error Specify an O source filename: make runFile path/to/program.o [arguments...])
+$(error Specify an O source filename: make runFile path/to/program.o ClassName [arguments...])
 endif
 .PHONY: $(run_file_goal)
 $(run_file_goal):
@@ -18,7 +18,8 @@ endif
 
 run_file = $(or $(firstword $(run_file_goal)),$(run_file_option))
 # Negative numbers look like make options, so pass them with ARGS="-5 3".
-run_args = $(wordlist 2,$(words $(run_file_goal)),$(run_file_goal)) $(ARGS)
+run_class = $(or $(word 2,$(run_file_goal)),$(CLASS))
+run_args = $(wordlist 3,$(words $(run_file_goal)),$(run_file_goal)) $(ARGS)
 shell_quote = '$(subst ','"'"',$(1))'
 
 .PHONY: help test run runFile stdin tokens parse ast clean
@@ -29,9 +30,9 @@ help:
 		'  make test                         Run all tests' \
 		'  make run                          Tokenize examples/demo.o' \
 		'  make run FILE=path/to/program.o   Tokenize another file' \
-		'  make runFile examples/hello-sum.o   Compile and run a program with main' \
-		'  make runFile examples/shapes.o 4 5 3  Pass arguments to the root class constructor' \
-		'  make runFile examples/scores.o ARGS="-2 8 1"  Arguments that start with -' \
+		'  make runFile examples/hello-sum.o HelloSum   Run the class constructor' \
+		'  make runFile examples/shapes.o ShapesDemo 4 5 3  Pass arguments to the root class constructor' \
+		'  make runFile examples/scores.o Scores ARGS="-2 8 1"  Arguments that start with -' \
 		'  make stdin                        Read O code from standard input' \
 		'  make tokens FILE=program.o        Save tokens to tokens.txt' \
 		'  make tokens FILE=program.o OUT=result.tokens' \
@@ -47,10 +48,11 @@ run:
 
 runFile:
 	@source=$(call shell_quote,$(run_file)); \
-	if [ -z "$$source" ]; then printf '%s\n' 'Usage: make runFile path/to/program.o' >&2; exit 2; fi; \
+	if [ -z "$$source" ]; then printf '%s\n' 'Usage: make runFile path/to/program.o ClassName [arguments...]' >&2; exit 2; fi; \
+	if [ -z $(call shell_quote,$(run_class)) ]; then printf '%s\n' 'Specify the initial class (positional or CLASS=ClassName)' >&2; exit 2; fi; \
 	if [ ! -f "$$source" ] && [ -f "examples/$$source" ]; then source="examples/$$source"; fi; \
 	if [ ! -f "$$source" ]; then printf 'Source file not found: %s\n' "$$source" >&2; exit 2; fi; \
-	exec $(MAVEN) -q compile exec:java "-Dexec.args=--run \"$$source\" $(run_args)"
+	exec $(MAVEN) -q compile exec:java "-Dexec.args=--run \"$$source\" \"$(run_class)\" $(run_args)"
 
 stdin:
 	$(MAVEN) -q compile exec:java

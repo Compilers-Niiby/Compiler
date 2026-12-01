@@ -4,7 +4,7 @@ class Counter is
         count := count + step * (1 + 1)
         return count
     end
-    method main is
+    this is
         println(add(3))
     end
 end

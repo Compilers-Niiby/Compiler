@@ -13,7 +13,7 @@ class AstPrinter {
             is ClassDeclaration -> "Class ${node.type.name}"
             is VariableDeclaration -> "Variable ${node.name}"
             is Parameter -> "Parameter ${node.name}"
-            is MethodDeclaration -> "Method ${node.name}"
+            is MethodDeclaration -> "Method ${node.name}" + if (node.body == null) " (forward)" else ""
             is ConstructorDeclaration -> "Constructor"
             is Block -> "Block"
             is ExpressionBody -> "Expression body"
@@ -42,7 +42,7 @@ class AstPrinter {
             is ClassDeclaration -> listOf(node.type) + listOfNotNull(node.parent) + node.members
             is VariableDeclaration -> listOf(node.initializer)
             is Parameter -> listOf(node.type)
-            is MethodDeclaration -> node.parameters + listOfNotNull(node.returnType) + node.body
+            is MethodDeclaration -> node.parameters + listOfNotNull(node.returnType, node.body)
             is ConstructorDeclaration -> node.parameters + node.body
             is Block -> node.statements
             is ExpressionBody -> listOf(node.expression)

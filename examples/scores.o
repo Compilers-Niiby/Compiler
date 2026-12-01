@@ -1,16 +1,18 @@
-// Arrays and lists. Run: make runFile scores.o 7 5 9
+// Arrays and lists. Run: make runFile scores.o Scores 7 5 9
 class Scores is
     var first : 7
     var second : 5
     var third : 9
 
     this is
+        display()
     end
 
     this(a : Integer, b : Integer, c : Integer) is
         first := a
         second := b
         third := c
+        display()
     end
 
     method sum(values : List[Integer]) : Integer is
@@ -31,7 +33,7 @@ class Scores is
         return result
     end
 
-    method main is
+    method display is
         var scores : Array[Integer](3)
         scores.set(0, first)
         scores.set(1, second)

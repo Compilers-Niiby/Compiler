@@ -6,7 +6,6 @@ import team.niiby.compiler.analyzer.SemanticException
 import team.niiby.compiler.generator.GenerationException
 import team.niiby.compiler.generator.JasminGenerator
 import team.niiby.compiler.generator.JvmGenerator
-import team.niiby.compiler.generator.isEntryPoint
 import team.niiby.compiler.generator.jvmClassName
 import java.io.IOException
 import java.nio.file.Files
@@ -21,14 +20,13 @@ import team.niiby.compiler.lexer.Lexer
 import team.niiby.compiler.lexer.LexerException
 import team.niiby.compiler.lexer.Token
 import team.niiby.compiler.parser.AstPrinter
-import team.niiby.compiler.parser.MethodDeclaration
 import team.niiby.compiler.parser.Parser
 import team.niiby.compiler.parser.ParserException
 import team.niiby.compiler.parser.Program
 
 private const val USAGE = "Usage: compiler [--tokens|--parse|--analyze|--optimize] [source-file]\n" +
     "       compiler (--generate|--jasmin) [source-file] [output-directory]\n" +
-    "       compiler --run source-file [program-arguments...]"
+    "       compiler --run source-file class-name [program-arguments...]"
 private val MODES = setOf("--tokens", "--parse", "--analyze", "--optimize", "--generate", "--jasmin", "--run")
 private const val DEFAULT_CLASS_OUTPUT = "target/generated-classes"
 private const val DEFAULT_JASMIN_OUTPUT = "target/jasmin"
@@ -45,12 +43,12 @@ fun main(args: Array<String>) {
     val option = args.firstOrNull()?.takeIf { it in MODES }
     val mode = option ?: "--tokens"
     val operands = if (option == null) args.toList() else args.drop(1)
-    // Everything after the source file of --run belongs to the O program.
+    // The initial class is explicit; everything after it belongs to its constructor.
     val files = if (mode == "--run") operands.take(1) else operands
-    val programArguments = if (mode == "--run") operands.drop(1) else emptyList()
+    val programArguments = if (mode == "--run") operands.drop(2) else emptyList()
     val writesOutput = mode == "--generate" || mode == "--jasmin"
     val maxFiles = if (writesOutput) 2 else 1
-    if (files.size > maxFiles || files.any { it.startsWith("--") } || mode == "--run" && files.isEmpty()) {
+    if (files.size > maxFiles || files.any { it.startsWith("--") } || mode == "--run" && (operands.size < 2 || operands[1].startsWith("--"))) {
         System.err.println(USAGE)
         exitProcess(2)
     }
@@ -75,7 +73,7 @@ fun main(args: Array<String>) {
                     writeGeneratedFiles(output, sources)
                 }
                 "--run" -> {
-                    val status = runProgram(program, programArguments)
+                    val status = runProgram(program, operands[1], programArguments)
                     if (status != 0) exitProcess(status)
                 }
                 else -> {
@@ -106,19 +104,12 @@ fun main(args: Array<String>) {
     }
 }
 
-private fun runProgram(program: Program, arguments: List<String>): Int {
+private fun runProgram(program: Program, initialClass: String, arguments: List<String>): Int {
     val generated = JvmGenerator().generate(program)
-    val entryPoints = program.classes.filter { declaration ->
-        declaration.members.any { it is MethodDeclaration && it.isEntryPoint() }
+    if (program.classes.none { it.type.name == initialClass }) {
+        throw GenerationException("Unknown initial class '$initialClass'", program.span.start)
     }
-    val entryPoint = when (entryPoints.size) {
-        0 -> throw GenerationException("Expected a parameterless method main without a return type", program.span.start)
-        1 -> jvmClassName(entryPoints.single().type.name)
-        else -> {
-            val names = entryPoints.joinToString(", ") { it.type.name }
-            throw GenerationException("Multiple classes declare main: $names", program.span.start)
-        }
-    }
+    val entryPoint = jvmClassName(initialClass)
     val output = Files.createTempDirectory("o-run-")
     try {
         writeGeneratedFiles(output, generated)

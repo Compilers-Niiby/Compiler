@@ -72,6 +72,19 @@ class AnalyzerTest {
     }
 
     @Test
+    fun `forward declarations require exactly one matching later definition`() {
+        check("method f(x : Integer) : Integer method use : Integer => f(2) method f(y : Integer) : Integer => y")
+        for (body in listOf(
+            "method f : Integer",
+            "method f : Integer method f : Integer method f : Integer => 1",
+            "method f : Integer method f : Real => 1.0",
+            "method f : Integer => 1 method f : Integer",
+            "method f(x : Integer) : Integer method f(x : Boolean) : Integer => 1",
+            "method f : Integer method f : Integer => 1 method f : Integer => 2",
+        )) assertThrows(SemanticException::class.java) { check(body) }
+    }
+
+    @Test
     fun `dead branches are checked before optimization`() {
         assertThrows(SemanticException::class.java) { check("method run is if false then unknown() end end") }
     }

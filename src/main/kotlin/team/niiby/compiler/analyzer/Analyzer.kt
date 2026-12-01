@@ -75,6 +75,7 @@ class Analyzer {
                 current = parent(current)
             }
             val signatures = mutableSetOf<String>()
+            val methodDeclarations = mutableMapOf<String, MutableList<MethodDeclaration>>()
             val names = mutableSetOf<String>()
             for (member in declaration.members) {
                 when (member) {
@@ -83,11 +84,25 @@ class Analyzer {
                         member.parameters.forEach { type(it.type) }
                         member.returnType?.let { type(it) }
                         val signature = member.name + member.parameters.map { type(it.type) }
-                        if (!signatures.add(signature)) fail("Duplicate method signature '${member.name}'", member)
+                        methodDeclarations.getOrPut(signature) { mutableListOf() }.add(member)
                     }
                     is ConstructorDeclaration -> {
                         member.parameters.forEach { type(it.type) }
                         if (!signatures.add("this" + member.parameters.map { type(it.type) })) fail("Duplicate constructor", member)
+                    }
+                }
+            }
+            for (overloads in methodDeclarations.values) {
+                val forwards = overloads.filter { it.body == null }
+                val definitions = overloads.filter { it.body != null }
+                if (forwards.size > 1 || definitions.size > 1) fail("Duplicate method signature '${overloads.first().name}'", overloads.last())
+                if (definitions.isEmpty()) fail("Missing definition for method '${forwards.single().name}'", forwards.single())
+                if (forwards.isNotEmpty()) {
+                    val forward = forwards.single()
+                    val definition = definitions.single()
+                    if (forward.span.start.offset > definition.span.start.offset) fail("Forward declaration must precede its definition", forward)
+                    if (forward.returnType?.let { type(it) } != definition.returnType?.let { type(it) }) {
+                        fail("Forward declaration return type does not match definition of '${forward.name}'", definition)
                     }
                 }
             }
@@ -106,6 +121,7 @@ class Analyzer {
                         }
                         if (inherited != null && !assignable(expected, inherited.returnType?.let { type(it) } ?: "Void")) fail("Incompatible override return type", member)
                         when (val body = member.body) {
+                            null -> Unit
                             is ExpressionBody -> requireType(expression(body.expression, scope), expected, body)
                             is Block -> {
                                 block(body, scope, expected)
@@ -302,7 +318,7 @@ class Analyzer {
 
     private fun methods(name: String?, method: String): List<ResolvedMethod> {
         if (name == null) return emptyList()
-        val own = classes[name]?.members?.filterIsInstance<MethodDeclaration>()?.filter { it.name == method } ?: emptyList()
+        val own = classes[name]?.members?.filterIsInstance<MethodDeclaration>()?.filter { it.name == method && it.body != null } ?: emptyList()
         val signatures = own.map { it.parameters.map { p -> type(p.type) } }
         return own.map { ResolvedMethod(name, it) } +
             methods(parent(name), method).filter { it.declaration.parameters.map { p -> type(p.type) } !in signatures }

@@ -26,7 +26,7 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 25)
 
 ```bash
 make test
-make runFile examples/hello-sum.o  # Собрать и запустить программу на O
+make runFile examples/hello-sum.o HelloSum  # Собрать и запустить программу на O
 make run                         # Разбить examples/demo.o на токены
 make parse                       # Разобрать examples/demo.o и вывести AST
 make parse FILE=examples/syntax.o # Разобрать расширенный пример синтаксиса
@@ -85,18 +85,18 @@ Program @ 1:1
 ### Генерация и запуск байткода JVM
 
 ```bash
-make runFile examples/hello-sum.o
+make runFile examples/hello-sum.o HelloSum
 # Для файлов из examples можно указать только имя
-make runFile courier-routes.o
+make runFile courier-routes.o CourierRoutes
 # Для пути с пробелами используйте FILE
-make runFile FILE='path with spaces/program.o'
+make runFile FILE='path with spaces/program.o' CLASS=Start
 ```
 
-`make runFile` передаёт исходник режиму `--run`. Компилятор находит единственный класс, в котором объявлен `method main` без параметров и возвращаемого значения, собирает классы во временную папку и запускает JVM с обычным вводом и выводом.
+`make runFile` передаёт исходник и имя начального класса режиму `--run`. Формат CLI: `--run source.o ClassName [arguments...]`. Компилятор собирает классы во временную папку и запускает конструктор выбранного класса с обычным вводом и выводом. Завершение конструктора завершает программу. Метод O с именем `main` не имеет специального значения.
 
 | Пример | Что проверяет | Ожидаемый результат |
 | --- | --- | --- |
-| [hello-sum.o](examples/hello-sum.o) | `main`, строки, консольный ввод и вывод, сложение | `7 5` → `12` |
+| [hello-sum.o](examples/hello-sum.o) | Конструктор, строки, консольный ввод и вывод, сложение | `7 5` → `12` |
 | [greenhouse-night.o](examples/greenhouse-night.o) | `while`, `if/else`, присваивания, вещественная арифметика и числовые методы | `16 4` → `18.0`, `10 2` → `11.0`. Вводы дают разные ветки решения |
 | [courier-routes.o](examples/courier-routes.o) | Наследование, поля, `this`, перегрузки методов и конструкторов, цепочка вызовов через родительский тип | Тарифы `14` и `9`, итог с обратной поездкой `27` |
 | [harbor-inventory.o](examples/harbor-inventory.o) | Вложенные массивы, `Array` и `List`, циклы `for`, перегрузка по типу элементов | `2` причала, `22` ящика, `9` ящиков в остатке резерва |
@@ -104,15 +104,15 @@ make runFile FILE='path with spaces/program.o'
 
 ### Аргументы программы
 
-Аргументы после имени файла передаются программе на O. Их получает конструктор класса с `main`: компилятор выбирает конструктор с таким же числом параметров, преобразует строки в `Integer`, `Real` или `Boolean`, создаёт объект и вызывает `main`. Без аргументов используется конструктор без параметров.
+После имени файла указывается начальный класс, затем аргументы его конструктора. Поддерживаются `Integer`, конечные значения `Real` и строго `true`/`false` для `Boolean`. Проверяются все сигнатуры с подходящим количеством параметров. Если подходит ровно одна, создаётся объект; если ни одной — ошибка аргументов; если несколько — ошибка неоднозначности. Например, `1` подходит одновременно для `this(Integer)` и `this(Real)`, а `1.5` — только для второго. Порядок объявлений не влияет на выбор. Без аргументов используется конструктор без параметров.
 
 ```bash
-make runFile shapes.o 4 5 3            # this(w : Real, h : Real, s : Real)
-make runFile scores.o ARGS="3 -4 12"   # отрицательные числа передавайте через ARGS
+make runFile shapes.o ShapesDemo 4 5 3            # this(w : Real, h : Real, s : Real)
+make runFile scores.o Scores ARGS="3 -4 12"   # отрицательные числа передавайте через ARGS
 java -cp target/generated-classes Scores 3 -4 12
 ```
 
-Для этого в класс с `main` добавляется статический метод `main(String[])`. Если число аргументов не подходит ни одному конструктору или строку нельзя прочитать как число, программа печатает ошибку и завершается с кодом 1.
+Для каждого класса генерируется JVM-оболочка `main(String[])`, которая выбирает и вызывает только конструктор. Ошибки аргументов и неоднозначность печатаются до создания объекта и завершают запуск с кодом 1. Конструкторы с объектными параметрами доступны из O, но не из командной строки.
 
 | Пример | Что проверяет | Аргументы → результат |
 | --- | --- | --- |
@@ -126,13 +126,13 @@ mvn -q compile exec:java -Dexec.args="--generate examples/hello-sum.o"
 java -cp target/generated-classes HelloSum
 ```
 
-Метод `main` в `HelloSum` печатает `Hello, world!`, читает два целых числа и выводит сумму. Введите числа через пробел или на отдельных строках. Можно также передать их через стандартный ввод.
+Конструктор `HelloSum` печатает `Hello, world!`, читает два целых числа и выводит сумму. Введите числа через пробел или на отдельных строках. Можно также передать их через стандартный ввод.
 
 ```bash
 printf '7 5\n' | java -cp target/generated-classes HelloSum
 ```
 
-В JDK 25 точкой входа может быть метод экземпляра `main` без параметров и возвращаемого значения. Встроенная функция `readInteger()` читает целое число, а `println(value)` печатает строку, число или логическое значение.
+Встроенная функция `readInteger()` читает целое число, а `println(value)` печатает строку, число или логическое значение.
 
 Режимы `--generate` и `--run` проверяют программу, генерируют текст Jasmin и передают его ассемблеру внутри компилятора. Jasmin подключён как зависимость Maven. Для программ с `readInteger()` компилятор также создаёт общий класс чтения ввода. Режим `--generate` сохраняет `.class` в `target/generated-classes`. Свою папку можно указать после имени исходника.
 
@@ -158,7 +158,7 @@ javap -c -classpath target/generated-classes Counter
 - Классы с необязательным наследованием и вложенными аргументами обобщённых типов
 - Поля и локальные переменные с инициализацией `var name : expression`
 - Конструкторы и методы с необязательными списками типизированных параметров
-- Тела методов в форме `is ... end` или `=> expression`
+- Тела методов в форме `is ... end` или `=> expression`, предварительные объявления без тела
 - Присваивание, `while`, `if`/`else`, `return` и `for name in expression loop ... end`
 - Целочисленные, вещественные, логические и строковые литералы, имена, `this`, доступ к членам, цепочки вызовов и вызовы конструкторов с аргументами типов
 - Арифметические операции, сравнения, унарные `+`/`-` и скобки
@@ -276,7 +276,7 @@ flowchart TD
 | `MethodBody` | `Block`, `ExpressionBody` |
 | `Expression` | `NameExpression`, `ThisExpression`, `LiteralExpression`, `MemberExpression`, `CallExpression`, `UnaryExpression`, `BinaryExpression`, `GroupedExpression` |
 
-`VariableDeclaration` реализует и `MemberDeclaration`, и `Statement`, поэтому поля и локальные переменные используют один тип узла. `Block` реализует `MethodBody` и содержит инструкции. Тело метода хранится как `Block` или `ExpressionBody`; тело конструктора всегда хранится как `Block`. В `TypeReference.arguments` находятся вложенные ссылки на типы, а в `NameExpression.typeArguments` хранятся аргументы типов у имени в выражении.
+`VariableDeclaration` реализует и `MemberDeclaration`, и `Statement`, поэтому поля и локальные переменные используют один тип узла. `Block` реализует `MethodBody` и содержит инструкции. Тело метода хранится как `Block` или `ExpressionBody`; у предварительного объявления оно равно `null`. Тело конструктора всегда хранится как `Block`. В `TypeReference.arguments` находятся вложенные ссылки на типы, а в `NameExpression.typeArguments` хранятся аргументы типов у имени в выражении.
 
 Литералы сохраняют тип токена и исходную лексему. Парсер не преобразует большое целое число в машинный целочисленный тип и не вычисляет выражения. Вызов `Counter(0)` остаётся узлом `CallExpression(NameExpression("Counter"), ...)`. Чтобы определить, вызывается ли конструктор, нужно разрешить имя `Counter`.
 
@@ -398,7 +398,7 @@ classDiagram
     VariableDeclaration --> Expression : инициализатор
     MethodDeclaration --> Parameter : параметры
     MethodDeclaration --> TypeReference : необязательный возвращаемый тип
-    MethodDeclaration "1" *-- "1" MethodBody : тело
+    MethodDeclaration "1" *-- "0..1" MethodBody : тело
     ConstructorDeclaration --> Parameter : параметры
     ConstructorDeclaration "1" *-- "1" Block : тело
     MethodBody <|.. Block
@@ -456,7 +456,7 @@ sequenceDiagram
 Ниже правила реализованного синтаксиса в форме EBNF. Квадратные скобки обозначают необязательную часть, фигурные скобки обозначают повторение, а текст в кавычках соответствует токену исходного кода. `identifier`, `literal` и `EOF` поступают от лексера. Литералы бывают целочисленными, вещественными, логическими и строковыми.
 
 ```ebnf
-program       = classDecl, { classDecl }, EOF ;
+program       = { classDecl }, EOF ;
 classDecl     = "class", type, [ "extends", type ], "is",
                 { variable | constructor | method }, "end" ;
 type          = identifier, [ "[", type, { ",", type }, "]" ] ;
@@ -465,7 +465,7 @@ parameters    = "(", [ parameter, { ",", parameter } ], ")" ;
 parameter     = identifier, ":", type ;
 constructor   = "this", [ parameters ], "is", body, "end" ;
 method        = "method", identifier, [ parameters ], [ ":", type ],
-                ( "is", body, "end" | "=>", expression ) ;
+                [ "is", body, "end" | "=>", expression ] ;
 body          = { variable | statement } ;
 statement     = assignment | whileStmt | ifStmt | forStmt
                 | returnStmt | expression ;
@@ -491,20 +491,21 @@ arguments     = "(", [ expression, { ",", expression } ], ")" ;
 
 Лексер пропускает пробельные символы и комментарии, включая переносы строк. Поэтому границы инструкций определяются по токенам. Значение после `return` читается всякий раз, когда следующий токен может начать выражение, даже на следующей строке. Возврат без значения заканчивается перед `end`, `else` или другим токеном, который не может начать выражение.
 
-Синтаксис типизированных параметров, обобщённых типов, методов с блоками, присваивания членам и цикла `for` выбран на основе существующего лексера и примеров проекта. Инфиксные операции и for сохранены как расширения команды. Анализатор поддерживает встроенные Array[T] и List[T], но отклоняет пользовательские обобщённые классы. Парсер пока не поддерживает объявления методов без тела и пустую программу. Продолжение разбора после ошибки остаётся для следующих этапов.
+Синтаксис типизированных параметров, обобщённых типов, методов с блоками, присваивания членам и цикла `for` выбран на основе существующего лексера и примеров проекта. Инфиксные операции и for сохранены как расширения команды. Анализатор поддерживает встроенные Array[T] и List[T], но отклоняет пользовательские обобщённые классы. Пустая программа допустима для разбора, анализа и генерации; запуск требует существующего начального класса. Метод без тела — предварительное объявление: в том же классе ниже должно быть ровно одно определение с теми же именем, типами параметров и возвращаемым типом. Имена параметров могут различаться. Продолжение разбора после ошибки остаётся для следующих этапов.
 
 ## Проверка
 
-Запустить тесты можно командами `make test`, `mvn test` или `.\mvnw.cmd test` на Windows. Сейчас в наборе 80 тестов:
+Запустить тесты можно командами `make test`, `mvn test` или `.\mvnw.cmd test` на Windows. Набор включает следующие проверки:
 
-| Файл тестов | Количество | Что проверяется |
-| --- | --- | --- |
-| [`LexerTest.kt`](src/test/kotlin/team/niiby/compiler/lexer/LexerTest.kt) | 21 | Ключевые слова, литералы, символы, комментарии, позиции и лексические ошибки |
-| [`ParserTest.kt`](src/test/kotlin/team/niiby/compiler/parser/ParserTest.kt) | 34 | Структура AST, объявления, вложенные циклы и условия, приоритеты, цепочки вызовов, диапазоны, EOF и синтаксические ошибки |
-| [`AstPrinterTest.kt`](src/test/kotlin/team/niiby/compiler/parser/AstPrinterTest.kt) | 1 | Точный вывод дерева и позиции узлов для разобранного примера |
-| [`AnalyzerTest.kt`](src/test/kotlin/team/niiby/compiler/analyzer/AnalyzerTest.kt) | 9 | Имена, типы, вызовы, наследование, коллекции и неизменность AST |
-| [`OptimizerTest.kt`](src/test/kotlin/team/niiby/compiler/analyzer/OptimizerTest.kt) | 5 | Свёртка констант, упрощение управления, недостижимый код и сохранение областей видимости |
-| [`JvmGeneratorTest.kt`](src/test/kotlin/team/niiby/compiler/generator/JvmGeneratorTest.kt) | 10 | Сборка через Jasmin, загрузка и запуск классов, ввод и вывод, наследование, перегрузки и длинные переходы |
+| Файл тестов | Что проверяется |
+| --- | --- |
+| [`LexerTest.kt`](src/test/kotlin/team/niiby/compiler/lexer/LexerTest.kt) | Ключевые слова, литералы, символы, комментарии, позиции и лексические ошибки |
+| [`ParserTest.kt`](src/test/kotlin/team/niiby/compiler/parser/ParserTest.kt) | Структура AST, объявления, вложенные циклы и условия, приоритеты, цепочки вызовов, диапазоны, EOF и синтаксические ошибки |
+| [`AstPrinterTest.kt`](src/test/kotlin/team/niiby/compiler/parser/AstPrinterTest.kt) | Точный вывод дерева и позиции узлов для разобранного примера |
+| [`AnalyzerTest.kt`](src/test/kotlin/team/niiby/compiler/analyzer/AnalyzerTest.kt) | Имена, типы, вызовы, наследование, предварительные объявления, коллекции и неизменность AST |
+| [`OptimizerTest.kt`](src/test/kotlin/team/niiby/compiler/analyzer/OptimizerTest.kt) | Свёртка констант, упрощение управления, недостижимый код и сохранение областей видимости |
+| [`JvmGeneratorTest.kt`](src/test/kotlin/team/niiby/compiler/generator/JvmGeneratorTest.kt) | Сборка через Jasmin, загрузка и запуск классов, ввод и вывод, наследование, перегрузки и длинные переходы |
+| [`CliTest.kt`](src/test/kotlin/team/niiby/compiler/CliTest.kt) | Выбор начального класса, аргументы конструкторов, неоднозначность, строгий Boolean, предварительные объявления и пустая программа |
 
 Тесты также разбирают файлы примеров. Они проверяют типы узлов, дочерние узлы и соответствующие участки исходного текста. Одной проверки успешного разбора недостаточно, чтобы обнаружить ошибку в структуре AST.
 
@@ -513,7 +514,7 @@ arguments     = "(", [ expression, { ",", expression } ], ")" ;
 ```text
 examples/
   demo.o                   Исходный пример для лексера
-  hello-sum.o              Консольная программа с main
+  hello-sum.o              Консольная программа с запуском через конструктор
   syntax.o                 Пример для синтаксического анализатора
 src/main/kotlin/team/niiby/compiler/
   Main.kt                  Режимы командной строки
