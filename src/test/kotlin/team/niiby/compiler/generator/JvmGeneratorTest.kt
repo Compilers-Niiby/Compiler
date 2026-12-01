@@ -12,6 +12,9 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.Arguments
+import org.junit.jupiter.params.provider.MethodSource
 import team.niiby.compiler.analyzer.SemanticException
 import team.niiby.compiler.lexer.Lexer
 import team.niiby.compiler.parser.Parser
@@ -26,50 +29,51 @@ class JvmGeneratorTest {
         }
     }
 
-    @Test
-    fun `HelloSum launches on the JVM and sums both console inputs`(@TempDir output: Path) {
-        val lines = runExample("hello-sum.o", "HelloSum", output, "-7 12\n")
-        assertEquals(listOf("Hello, world!", "Enter two integers:", "Sum:", "5"), lines)
+    @ParameterizedTest(name = "{0}, args={2}")
+    @MethodSource("examples")
+    fun `examples compile and execute with documented results`(
+        source: String,
+        initialClass: String,
+        arguments: List<String>,
+        input: String,
+        expected: List<String>,
+        @TempDir output: Path,
+    ) {
+        assertEquals(expected, runExample(source, initialClass, output, input, arguments))
     }
 
-    @Test
-    fun `examples exercise control flow collections dispatch and recursion`(@TempDir output: Path) {
-        val greenhousePrompt = "Enter the starting temperature and the number of hours:"
-        assertEquals(
-            listOf(greenhousePrompt, "Forecast:", "18.0", "Seedlings can stay overnight."),
-            runExample("greenhouse-night.o", "GreenhouseNight", output.resolve("warm"), "16 4\n"),
-        )
-        assertEquals(
-            listOf(greenhousePrompt, "Forecast:", "11.0", "Move the seedlings to the warm bench."),
-            runExample("greenhouse-night.o", "GreenhouseNight", output.resolve("cold"), "10 2\n"),
-        )
-        assertEquals(
-            listOf("Clinic delivery:", "14", "Grocery delivery:", "9", "Total with return trip:", "27"),
-            runExample("courier-routes.o", "CourierRoutes", output.resolve("courier")),
-        )
-        assertEquals(
-            listOf(
-                "Quays:", "2", "Crates in storage:", "22", "Crates in reserve after the first batch:", "9",
-                "First count from the east quay:", "4", "Sealed reserve batches:", "2",
-            ),
-            runExample("harbor-inventory.o", "HarborInventory", output.resolve("harbor")),
-        )
-        assertEquals(
-            listOf(
-                "Night log entries for five sessions:", "9", "Extra setup hours:", "3.75",
-                "Whole extra setup minutes:", "225", "Observatory can open:", "true",
-            ),
-            runExample("observatory-schedule.o", "ObservatorySchedule", output.resolve("observatory")),
+    companion object {
+        @JvmStatic
+        fun examples(): List<Arguments> = listOf(
+            Arguments.of("counter.o", "Counter", emptyList<String>(), "", listOf("10")),
+            Arguments.of("hello-sum.o", "HelloSum", emptyList<String>(), "-7 12\n",
+                listOf("Hello, world!", "Enter two integers:", "Sum:", "5")),
+            Arguments.of("control-flow.o", "ControlFlow", listOf("4"), "", listOf("6")),
+            Arguments.of("control-flow.o", "ControlFlow", listOf("0"), "", listOf("0")),
+            Arguments.of("inheritance.o", "Inheritance", emptyList<String>(), "", listOf("1", "5", "3", "9", "4")),
+            Arguments.of("collections.o", "Collections", emptyList<String>(), "", listOf("2", "5", "3", "5", "7", "9", "true")),
+            Arguments.of("numbers.o", "Numbers", emptyList<String>(), "",
+                listOf("3", "2.5", "2", "2.5", "1", "false", "true", "true", "0", "true")),
+            Arguments.of("recursion.o", "Recursion", listOf("5"), "", listOf("120")),
+            Arguments.of("recursion.o", "Recursion", listOf("0"), "", listOf("1")),
+            Arguments.of("optimization.o", "Optimization", emptyList<String>(), "", listOf("15")),
+            Arguments.of("extensions.o", "Extensions", emptyList<String>(), "", listOf("12", "-9", "true")),
         )
     }
 
-    private fun runExample(source: String, entryPoint: String, output: Path, input: String = ""): List<String> {
+    private fun runExample(
+        source: String,
+        entryPoint: String,
+        output: Path,
+        input: String,
+        arguments: List<String>,
+    ): List<String> {
         val demo = Files.readString(Path.of("examples", source))
         Files.createDirectories(output)
         for ((name, bytes) in generate(demo)) Files.write(output.resolve(name), bytes)
 
         val java = Path.of(System.getProperty("java.home"), "bin", "java").toString()
-        val process = ProcessBuilder(java, "-Xverify:all", "-cp", output.toString(), entryPoint)
+        val process = ProcessBuilder(listOf(java, "-Xverify:all", "-cp", output.toString(), entryPoint) + arguments)
             .redirectErrorStream(true)
             .start()
         try {
@@ -286,7 +290,7 @@ class JvmGeneratorTest {
     @Test
     fun `generation reports semantic errors and missing parent constructors`() {
         assertThrows(SemanticException::class.java) {
-            generate("class Invalid is method wrong : Integer => true end")
+            generate(Files.readString(Path.of("examples/semantic-error.o")))
         }
         val error = assertThrows(GenerationException::class.java) {
             generate("class Parent is this(value : Integer) is end end\nclass Child extends Parent is end")

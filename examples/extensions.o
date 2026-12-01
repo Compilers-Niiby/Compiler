@@ -1,0 +1,12 @@
+// Extensions: for-in, infix precedence, grouping and unary minus.
+class Extensions is
+    this is
+        var total : 0
+        for value in List[Integer](2, 3) loop
+            total := total + value * 2
+        end
+        println(total)
+        println(-(1 + 2) * 3)
+        println(1 + 2 * 3 == 7)
+    end
+end

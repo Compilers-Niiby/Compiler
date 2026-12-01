@@ -1,0 +1,16 @@
+// Standard numeric conversions, arithmetic and Boolean methods.
+
+class Numbers is
+    this is
+        println(Integer(3.9))
+        println(2.toReal + 0.5)
+        println(5 / 2)
+        println(5 / 2.0)
+        println(5.Rem(2))
+        println(true.And(false))
+        println(true.Or(false))
+        println(true.Xor(true).Not)
+        println(false.toInteger)
+        println(1.toBoolean)
+    end
+end

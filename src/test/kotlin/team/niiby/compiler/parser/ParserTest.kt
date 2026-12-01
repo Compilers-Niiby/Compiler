@@ -20,12 +20,6 @@ class ParserTest {
     }
 
     @Test
-    fun `extended repository example remains valid`() {
-        val source = Files.readString(Path.of("examples/syntax.o"))
-        assertEquals(listOf("Counter", "Batch"), parse(source).classes.map { it.type.name })
-    }
-
-    @Test
     fun `parses empty classes and consumes multiple declarations`() {
         val program = parse("class First is end class Second is end")
 
@@ -359,8 +353,8 @@ class ParserTest {
     }
 
     @Test
-    fun `parses the repository demo`() {
-        val program = parse(Files.readString(Path.of("examples/demo.o")))
+    fun `parses the counter example`() {
+        val program = parse(Files.readString(Path.of("examples/counter.o")))
         val declaration = program.classes.single()
         assertEquals("Counter", declaration.type.name)
         assertEquals(3, declaration.members.size)

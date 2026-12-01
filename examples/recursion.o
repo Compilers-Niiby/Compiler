@@ -1,0 +1,15 @@
+// A forward declaration and recursive factorial with an early return.
+class Recursion is
+    method factorial(value : Integer) : Integer
+
+    this(value : Integer) is
+        println(factorial(value))
+    end
+
+    method factorial(value : Integer) : Integer is
+        if value <= 1 then
+            return 1
+        end
+        return value * factorial(value - 1)
+    end
+end

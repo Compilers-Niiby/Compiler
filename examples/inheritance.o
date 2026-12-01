@@ -1,0 +1,26 @@
+// Inherited fields, virtual dispatch, covariant results and overloads.
+class Base is
+    var value : 1
+    method read : Integer => value
+    method self : Base => this
+end
+
+class Derived extends Base is
+    this is value := 2 end
+    this(initial : Integer) is this.value := initial end
+    method read : Integer => value + 1
+    method self : Derived => this
+end
+
+class Inheritance is
+    method read(item : Base) : Integer => item.self.read
+    method read(value : Integer) : Integer => value
+
+    this is
+        println(read(Base()))
+        println(read(Derived(4)))
+        println(read(Derived()))
+        println(read(9))
+        println(Derived(4).value)
+    end
+end

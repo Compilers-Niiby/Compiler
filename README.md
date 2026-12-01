@@ -27,20 +27,20 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 25)
 ```bash
 make test
 make runFile examples/hello-sum.o HelloSum  # Собрать и запустить программу на O
-make run                         # Разбить examples/demo.o на токены
-make parse                       # Разобрать examples/demo.o и вывести AST
-make parse FILE=examples/syntax.o # Разобрать расширенный пример синтаксиса
+make run                         # Разбить examples/counter.o на токены
+make parse                       # Разобрать examples/counter.o и вывести AST
+make parse FILE=examples/inheritance.o # Разобрать классы и наследование
 make help
 ```
 
-В `examples/syntax.o` показаны наследование, конструкторы, методы, вложенные циклы и условия, обобщённые типы и расширение `for`, добавленное командой.
+Примеры разделены по возможностям языка. В `counter.o` показан простой счётчик, остальные примеры и ожидаемые результаты приведены ниже. В `extensions.o` дополнительно показаны `for`, приоритеты, скобки и унарный минус. Методная запись операций также поддерживается и проверяется отдельными тестами.
 
 Для Windows (PowerShell) из корня проекта:
 
 ```powershell
 .\mvnw.cmd test
-.\mvnw.cmd -q compile exec:java '-Dexec.args=--analyze examples/semantic.o'
-.\mvnw.cmd -q compile exec:java '-Dexec.args=--optimize examples/semantic.o'
+.\mvnw.cmd -q compile exec:java '-Dexec.args=--analyze examples/optimization.o'
+.\mvnw.cmd -q compile exec:java '-Dexec.args=--optimize examples/optimization.o'
 .\mvnw.cmd -q compile exec:java '-Dexec.args=--analyze examples/semantic-error.o'
 ```
 
@@ -65,7 +65,7 @@ make parse FILE=path/to/program.o
 make ast FILE=path/to/program.o OUT=results/program.ast
 ```
 
-По умолчанию `FILE` указывает на `examples/demo.o`. Команда `make tokens` сохраняет результат в `tokens.txt`, а `make ast` записывает дерево в `ast.txt`.
+По умолчанию `FILE` указывает на `examples/counter.o`. Команда `make tokens` сохраняет результат в `tokens.txt`, а `make ast` записывает дерево в `ast.txt`.
 
 Точка входа принимает аргументы `[--tokens|--parse|--analyze|--optimize] [source-file]`. Если файл не указан, программа читает стандартный ввод:
 
@@ -89,37 +89,43 @@ Program @ 1:1
 ```bash
 make runFile examples/hello-sum.o HelloSum
 # Для файлов из examples можно указать только имя
-make runFile courier-routes.o CourierRoutes
+make runFile control-flow.o ControlFlow 4
 # Для пути с пробелами используйте FILE
 make runFile FILE='path with spaces/program.o' CLASS=Start
 ```
 
 `make runFile` передаёт исходник и имя начального класса режиму `--run`. Формат CLI: `--run source.o ClassName [arguments...]`. Компилятор собирает классы во временную папку и запускает конструктор выбранного класса с обычным вводом и выводом. Завершение конструктора завершает программу. Метод O с именем `main` не имеет специального значения.
 
-| Пример | Что проверяет | Ожидаемый результат |
-| --- | --- | --- |
-| [hello-sum.o](examples/hello-sum.o) | Конструктор, строки, консольный ввод и вывод, сложение | `7 5` → `12` |
-| [greenhouse-night.o](examples/greenhouse-night.o) | `while`, `if/else`, присваивания, вещественная арифметика и числовые методы | `16 4` → `18.0`, `10 2` → `11.0`. Вводы дают разные ветки решения |
-| [courier-routes.o](examples/courier-routes.o) | Наследование, поля, `this`, перегрузки методов и конструкторов, цепочка вызовов через родительский тип | Тарифы `14` и `9`, итог с обратной поездкой `27` |
-| [harbor-inventory.o](examples/harbor-inventory.o) | Вложенные массивы, `Array` и `List`, циклы `for`, перегрузка по типу элементов | `2` причала, `22` ящика, `9` ящиков в остатке резерва |
-| [observatory-schedule.o](examples/observatory-schedule.o) | Рекурсия, ранние возвраты, логические операции, смешанная арифметика и преобразования типов | `9` записей, `3.75` часа или `225` минут, открытие разрешено |
+| Пример | Начальный класс и аргументы | Что показывает | Вывод |
+| --- | --- | --- | --- |
+| [counter.o](examples/counter.o) | `Counter` | Минимальная программа: поле, конструктор, метод | `10` |
+| [hello-sum.o](examples/hello-sum.o) | `HelloSum` | Консольный ввод/вывод и строки | Ввод `7 5` → сумма `12` |
+| [control-flow.o](examples/control-flow.o) | `ControlFlow 4` / `ControlFlow 0` | `while`, присваивание, обе ветви `if/else` | `6` / `0` |
+| [inheritance.o](examples/inheritance.o) | `Inheritance` | Наследуемое поле, виртуальный вызов через базовый тип, ковариантный результат, перегрузки методов и конструкторов | `1`, `5`, `3`, `9`, `4` |
+| [collections.o](examples/collections.o) | `Collections` | Вложенные массивы, `get`/`set`, `toList`, `head`/`tail`/`append`, перегрузка по `List[T]` | `2`, `5`, `3`, `5`, `7`, `9`, `true` |
+| [numbers.o](examples/numbers.o) | `Numbers` | Числовые преобразования, целочисленное и вещественное деление, остаток, логические методы | `3`, `2.5`, `2`, `2.5`, `1`, `false`, `true`, `true`, `0`, `true` |
+| [recursion.o](examples/recursion.o) | `Recursion 5` / `Recursion 0` | Предварительное объявление, рекурсивный факториал, ранний возврат | `120` / `1` |
+| [optimization.o](examples/optimization.o) | `Optimization` | Свёртка констант, упрощение условия, удаление ложного цикла и кода после `return` | `15` |
+| [extensions.o](examples/extensions.o) | `Extensions` | Расширения команды: `for`, инфиксные операции, приоритеты, скобки и унарный минус | `12`, `-9`, `true` |
+
+Числа и логические значения в таблице выводятся каждое на своей строке. `hello-sum.o` дополнительно печатает приветствие и приглашение ко вводу. В `optimization.o` можно сравнить исходный и преобразованный AST командами `--analyze` и `--optimize`.
+
+[semantic-error.o](examples/semantic-error.o) — единственный намеренно ошибочный пример: метод с результатом `Integer` возвращает `Boolean`. Команда `--analyze` должна сообщить семантическую ошибку и завершиться с кодом `1`.
 
 ### Аргументы программы
 
 После имени файла указывается начальный класс, затем аргументы его конструктора. Поддерживаются `Integer`, конечные значения `Real` и строго `true`/`false` для `Boolean`. Проверяются все сигнатуры с подходящим количеством параметров. Если подходит ровно одна, создаётся объект; если ни одной — ошибка аргументов; если несколько — ошибка неоднозначности. Например, `1` подходит одновременно для `this(Integer)` и `this(Real)`, а `1.5` — только для второго. Порядок объявлений не влияет на выбор. Без аргументов используется конструктор без параметров.
 
 ```bash
-make runFile shapes.o ShapesDemo 4 5 3            # this(w : Real, h : Real, s : Real)
-make runFile scores.o Scores ARGS="3 -4 12"   # отрицательные числа передавайте через ARGS
-java -cp target/generated-classes Scores 3 -4 12
+make runFile control-flow.o ControlFlow 4
+make runFile recursion.o Recursion 5
+# Для отрицательных аргументов используйте ARGS:
+make runFile control-flow.o ControlFlow ARGS="-2"
+# После --generate:
+java -cp target/generated-classes Recursion 5
 ```
 
 Для каждого класса генерируется JVM-оболочка `main(String[])`, которая выбирает и вызывает только конструктор. Ошибки аргументов и неоднозначность печатаются до создания объекта и завершают запуск с кодом 1. Конструкторы с объектными параметрами доступны из O, но не из командной строки.
-
-| Пример | Что проверяет | Аргументы → результат |
-| --- | --- | --- |
-| [shapes.o](examples/shapes.o) | Три уровня наследования, переопределение `area`, `List[Shape]` с объектами разных классов, `head` и `tail` | без аргументов → площадь `12.0`; `4 5 3` → `35.0` |
-| [scores.o](examples/scores.o) | `Array` → `List`, `append`, `for`, поиск максимума, `tail` | без аргументов → сумма `31`; `3 -4 12` → `21` |
 
 Для сохранения байткода отдельно используйте `--generate`.
 
@@ -146,10 +152,10 @@ mvn -q compile exec:java -Dexec.args="--jasmin examples/hello-sum.o"
 
 Если имя класса совпадает с ключевым словом Jasmin, компилятор добавляет `$` перед именем в `.j` и `.class`. Команда `make runFile` учитывает это при запуске.
 
-Чтобы посмотреть байткод счётчика из `examples/demo.o`, используйте `javap`.
+Чтобы посмотреть байткод счётчика из `examples/counter.o`, используйте `javap`.
 
 ```bash
-mvn -q compile exec:java -Dexec.args="--generate examples/demo.o"
+mvn -q compile exec:java -Dexec.args="--generate examples/counter.o"
 javap -c -classpath target/generated-classes Counter
 ```
 
@@ -509,15 +515,22 @@ arguments     = "(", [ expression, { ",", expression } ], ")" ;
 | [`JvmGeneratorTest.kt`](src/test/kotlin/team/niiby/compiler/generator/JvmGeneratorTest.kt) | Сборка через Jasmin, загрузка и запуск классов, ввод и вывод, наследование, перегрузки, длинные переходы и эквивалентность выполнения до и после оптимизации |
 | [`CliTest.kt`](src/test/kotlin/team/niiby/compiler/CliTest.kt) | Выбор начального класса, аргументы конструкторов, неоднозначность, строгий Boolean, предварительные объявления и пустая программа |
 
-Тесты также разбирают файлы примеров. Они проверяют типы узлов, дочерние узлы и соответствующие участки исходного текста. Одной проверки успешного разбора недостаточно, чтобы обнаружить ошибку в структуре AST.
+Все положительные примеры проходят параметризованный тест: компиляция в Jasmin, сборка `.class`, запуск с `-Xverify:all` и сравнение точного вывода. Для `control-flow.o` проверены выполнение и пропуск цикла, для `recursion.o` — рекурсивный и базовый случаи. Отрицательный пример проверяется на семантическую ошибку. Отдельные тесты парсера проверяют структуру AST и диапазоны узлов, а тесты генератора - особенности JVM и сохранение поведения после оптимизации.
 
 ## Структура репозитория
 
 ```text
 examples/
-  demo.o                   Исходный пример для лексера
-  hello-sum.o              Консольная программа с запуском через конструктор
-  syntax.o                 Пример для синтаксического анализатора
+  counter.o                   Минимальная программа; пример по умолчанию
+  hello-sum.o              Консольный ввод и вывод
+  control-flow.o           Цикл и ветвление
+  inheritance.o            Наследование и перегрузки
+  collections.o            Массивы и списки
+  numbers.o                Числовые и логические методы
+  recursion.o              Рекурсия и предварительное объявление
+  optimization.o           Преобразования AST
+  extensions.o             for и инфиксные выражения
+  semantic-error.o         Намеренная ошибка типа возврата
 src/main/kotlin/team/niiby/compiler/
   Main.kt                  Режимы командной строки
   lexer/                   Лексер, токены и позиции в исходном тексте

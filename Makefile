@@ -1,6 +1,6 @@
 MAVEN := mvn
 run_file_option := $(FILE)
-FILE ?= examples/demo.o
+FILE ?= examples/counter.o
 OUT ?= tokens.txt
 
 # GNU Make sees the positional filename and program arguments as extra goals.
@@ -28,11 +28,11 @@ help:
 	@printf '%s\n' \
 		'Niiby O compiler commands:' \
 		'  make test                         Run all tests' \
-		'  make run                          Tokenize examples/demo.o' \
+		'  make run                          Tokenize examples/counter.o' \
 		'  make run FILE=path/to/program.o   Tokenize another file' \
 		'  make runFile examples/hello-sum.o HelloSum   Run the class constructor' \
-		'  make runFile examples/shapes.o ShapesDemo 4 5 3  Pass arguments to the root class constructor' \
-		'  make runFile examples/scores.o Scores ARGS="-2 8 1"  Arguments that start with -' \
+		'  make runFile examples/recursion.o Recursion 5  Pass arguments to the root class constructor' \
+		'  make runFile examples/control-flow.o ControlFlow ARGS="-2"  Arguments that start with -' \
 		'  make stdin                        Read O code from standard input' \
 		'  make tokens FILE=program.o        Save tokens to tokens.txt' \
 		'  make tokens FILE=program.o OUT=result.tokens' \

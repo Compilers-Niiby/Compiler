@@ -1,0 +1,24 @@
+// Array access, nested arrays, Array-to-List conversion and typed overloads.
+class Collections is
+    method first(values : List[Integer]) : Integer => values.head
+    method first(values : List[Boolean]) : Boolean => values.head
+
+    this is
+        var values : Array[Integer](2)
+        values.set(0, 3)
+        values.set(1, 5)
+        var nested : Array[Array[Integer]](1)
+        nested.set(0, values)
+        println(values.Length)
+        println(nested.get(0).get(1))
+
+        var list : values.toList
+        list.append(7)
+        println(list.head)
+        println(list.tail.head)
+        println(list.tail.tail.head)
+        println(first(List[Integer](9)))
+        var flags : List[Boolean](true, 2)
+        println(first(flags.tail))
+    end
+end

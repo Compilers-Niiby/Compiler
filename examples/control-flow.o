@@ -1,0 +1,16 @@
+// Sum 0..limit-1; a zero limit also exercises the else branch.
+class ControlFlow is
+    this(limit : Integer) is
+        var index : 0
+        var total : 0
+        while index < limit loop
+            total := total + index
+            index := index + 1
+        end
+        if total > 0 then
+            println(total)
+        else
+            println(0)
+        end
+    end
+end
