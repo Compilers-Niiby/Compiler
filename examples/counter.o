@@ -1,0 +1,10 @@
+class Counter is
+    var count : 0
+    method add(step : Integer) : Integer is
+        count := count + step * (1 + 1)
+        return count
+    end
+    method main is
+        println(add(3))
+    end
+end
