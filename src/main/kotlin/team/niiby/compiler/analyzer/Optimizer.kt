@@ -21,6 +21,8 @@ import team.niiby.compiler.parser.Statement
 import team.niiby.compiler.parser.UnaryExpression
 import team.niiby.compiler.parser.VariableDeclaration
 import team.niiby.compiler.parser.WhileStatement
+import team.niiby.compiler.parser.canCompleteNormally
+import team.niiby.compiler.parser.booleanConstant
 
 class Optimizer {
     fun optimize(program: Program): Program = program.copy(classes = program.classes.map { declaration ->
@@ -49,11 +51,11 @@ class Optimizer {
                 is ForStatement -> statement.copy(iterable = expression(statement.iterable), body = block(statement.body))
                 is WhileStatement -> {
                     val condition = expression(statement.condition)
-                    if (boolean(condition) == false) null else statement.copy(condition = condition, body = block(statement.body))
+                    if (condition.booleanConstant() == false) null else statement.copy(condition = condition, body = block(statement.body))
                 }
                 is IfStatement -> {
                     val condition = expression(statement.condition)
-                    when (boolean(condition)) {
+                    when (condition.booleanConstant()) {
                         true -> block(statement.thenBranch)
                         false -> statement.elseBranch?.let { block(it) }
                         null -> statement.copy(condition = condition, thenBranch = block(statement.thenBranch), elseBranch = statement.elseBranch?.let { block(it) })
@@ -62,21 +64,11 @@ class Optimizer {
             }
             if (optimized != null) {
                 statements.add(optimized)
-                if (terminates(optimized)) break
+                if (!optimized.canCompleteNormally()) break
             }
         }
         return node.copy(statements = statements)
     }
-
-    private fun terminates(node: Statement): Boolean = when (node) {
-        is ReturnStatement -> true
-        is Block -> node.statements.any { terminates(it) }
-        is IfStatement -> node.elseBranch != null && terminates(node.thenBranch) && terminates(node.elseBranch)
-        is WhileStatement -> boolean(node.condition) == true
-        else -> false
-    }
-
-    private fun boolean(node: Expression): Boolean? = (node as? LiteralExpression)?.takeIf { it.kind == TokenType.BOOLEAN_LITERAL }?.lexeme?.toBooleanStrictOrNull()
 
     private fun expression(node: Expression): Expression = when (node) {
         is GroupedExpression -> expression(node.expression).let { if (it is LiteralExpression) it.copy(span = node.span) else node.copy(expression = it) }

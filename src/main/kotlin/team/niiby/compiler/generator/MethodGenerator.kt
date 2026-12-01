@@ -25,6 +25,7 @@ import team.niiby.compiler.parser.ThisExpression
 import team.niiby.compiler.parser.UnaryExpression
 import team.niiby.compiler.parser.VariableDeclaration
 import team.niiby.compiler.parser.WhileStatement
+import team.niiby.compiler.parser.booleanConstant
 
 internal class MethodGenerator(
     private val semantics: SemanticInfo,
@@ -44,7 +45,7 @@ internal class MethodGenerator(
 
     fun typeOf(expression: Expression): String = semantics.types.getValue(expression)
 
-    // A false result means that every path through the block has already returned.
+    // A false result means execution cannot reach the end of the block.
     fun block(block: Block): Boolean {
         val outer = locals
         locals = outer.toMutableMap()
@@ -78,7 +79,7 @@ internal class MethodGenerator(
                 code.discard(typeOf(statement.expression))
             }
             is IfStatement -> return conditional(statement)
-            is WhileStatement -> whileLoop(statement)
+            is WhileStatement -> return whileLoop(statement)
             is ForStatement -> forLoop(statement)
         }
         return true
@@ -104,6 +105,11 @@ internal class MethodGenerator(
     }
 
     private fun conditional(statement: IfStatement): Boolean {
+        when (statement.condition.booleanConstant()) {
+            true -> return block(statement.thenBranch)
+            false -> return statement.elseBranch?.let { block(it) } ?: true
+            null -> Unit
+        }
         val otherwise = code.label()
         expression(statement.condition)
         code.wideBranch("ifne", otherwise, 1)
@@ -116,7 +122,17 @@ internal class MethodGenerator(
         return thenFallsThrough || elseFallsThrough
     }
 
-    private fun whileLoop(statement: WhileStatement) {
+    private fun whileLoop(statement: WhileStatement): Boolean {
+        when (statement.condition.booleanConstant()) {
+            false -> return true
+            true -> {
+                val start = code.label()
+                code.place(start)
+                if (block(statement.body)) code.jump(start)
+                return false
+            }
+            null -> Unit
+        }
         val start = code.label()
         val end = code.label()
         code.place(start)
@@ -124,6 +140,7 @@ internal class MethodGenerator(
         code.wideBranch("ifne", end, 1)
         if (block(statement.body)) code.jump(start)
         code.place(end)
+        return true
     }
 
     private fun forLoop(statement: ForStatement) {

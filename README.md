@@ -44,7 +44,9 @@ make help
 .\mvnw.cmd -q compile exec:java '-Dexec.args=--analyze examples/semantic-error.o'
 ```
 
-`--analyze` проверяет имена, типы, вызовы и наследование без изменения AST. `--optimize` после проверки сворачивает константы, упрощает постоянные условия и удаляет недостижимый код. В `semantic-error.o` показана ошибка возврата Boolean вместо Integer.
+`--run`, `--generate` и `--jasmin` используют общий путь: исходный AST -> семантическая проверка -> оптимизация AST -> повторное разрешение типов и вызовов для новых узлов -> текст Jasmin. Режимы `--run` и `--generate` затем собирают JVM-байткод.
+
+`--analyze` проверяет имена, типы, вызовы и наследование без изменения AST. `--optimize` после проверки сворачивает константы, упрощает постоянные условия и удаляет недостижимый код, затем выводит преобразованное дерево. `--parse` и `--analyze` показывают исходное дерево. В `semantic-error.o` показана ошибка возврата Boolean вместо Integer.
 
 ## Режимы командной строки
 
@@ -504,7 +506,7 @@ arguments     = "(", [ expression, { ",", expression } ], ")" ;
 | [`AstPrinterTest.kt`](src/test/kotlin/team/niiby/compiler/parser/AstPrinterTest.kt) | Точный вывод дерева и позиции узлов для разобранного примера |
 | [`AnalyzerTest.kt`](src/test/kotlin/team/niiby/compiler/analyzer/AnalyzerTest.kt) | Имена, типы, вызовы, наследование, предварительные объявления, коллекции и неизменность AST |
 | [`OptimizerTest.kt`](src/test/kotlin/team/niiby/compiler/analyzer/OptimizerTest.kt) | Свёртка констант, упрощение управления, недостижимый код и сохранение областей видимости |
-| [`JvmGeneratorTest.kt`](src/test/kotlin/team/niiby/compiler/generator/JvmGeneratorTest.kt) | Сборка через Jasmin, загрузка и запуск классов, ввод и вывод, наследование, перегрузки и длинные переходы |
+| [`JvmGeneratorTest.kt`](src/test/kotlin/team/niiby/compiler/generator/JvmGeneratorTest.kt) | Сборка через Jasmin, загрузка и запуск классов, ввод и вывод, наследование, перегрузки, длинные переходы и эквивалентность выполнения до и после оптимизации |
 | [`CliTest.kt`](src/test/kotlin/team/niiby/compiler/CliTest.kt) | Выбор начального класса, аргументы конструкторов, неоднозначность, строгий Boolean, предварительные объявления и пустая программа |
 
 Тесты также разбирают файлы примеров. Они проверяют типы узлов, дочерние узлы и соответствующие участки исходного текста. Одной проверки успешного разбора недостаточно, чтобы обнаружить ошибку в структуре AST.

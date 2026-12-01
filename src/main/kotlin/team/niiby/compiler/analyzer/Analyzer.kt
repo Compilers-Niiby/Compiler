@@ -26,6 +26,7 @@ import team.niiby.compiler.parser.TypeReference
 import team.niiby.compiler.parser.UnaryExpression
 import team.niiby.compiler.parser.VariableDeclaration
 import team.niiby.compiler.parser.WhileStatement
+import team.niiby.compiler.parser.canCompleteNormally
 
 class Analyzer {
     private val classes = linkedMapOf<String, ClassDeclaration>()
@@ -125,7 +126,7 @@ class Analyzer {
                             is ExpressionBody -> requireType(expression(body.expression, scope), expected, body)
                             is Block -> {
                                 block(body, scope, expected)
-                                if (expected != "Void" && !returns(body)) fail("Method '${member.name}' may finish without returning $expected", member)
+                                if (expected != "Void" && body.canCompleteNormally()) fail("Method '${member.name}' may finish without returning $expected", member)
                             }
                         }
                     }
@@ -384,10 +385,6 @@ class Analyzer {
 
     private fun requireType(actual: String, expected: String, node: AstNode) {
         if (!assignable(actual, expected)) fail("Expected $expected, found $actual", node)
-    }
-
-    private fun returns(block: Block): Boolean = block.statements.any { statement ->
-        statement is ReturnStatement || statement is IfStatement && statement.elseBranch != null && returns(statement.thenBranch) && returns(statement.elseBranch)
     }
 
     private fun fail(message: String, node: AstNode): Nothing = throw SemanticException(message, node.span.start)

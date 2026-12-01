@@ -1,5 +1,9 @@
 package team.niiby.compiler.generator
 
+import java.io.ByteArrayOutputStream
+import jasmin.ClassFile
+import team.niiby.compiler.analyzer.Analyzer
+import team.niiby.compiler.analyzer.Optimizer
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
@@ -219,6 +223,64 @@ class JvmGeneratorTest {
 
         assertEquals(0, score.invoke(instance, false))
         assertEquals(assignments, score.invoke(instance, true))
+    }
+
+    @Test
+    fun `optimized generation preserves values side effects scopes and return paths`() {
+        val program = Parser(Lexer("""
+            class Flow is
+                var calls : 0
+                method tick : Integer is calls := calls.Plus(1) return calls end
+                method constant : Integer is
+                    if 2.Less(3) then return 2.Plus(3.Mult(4)) else return 99 end
+                end
+                method viaLoop : Integer is while (true) loop return constant() end return 88 end
+                method forever : Integer is while true loop end end
+                method run(flag : Boolean) : Integer is
+                    var total : tick()
+                    if false then total := tick() end
+                    while false loop tick() end
+                    if true then var hidden : tick() total := total.Plus(hidden) end
+                    var hidden : 4
+                    if flag then return total.Plus(viaLoop()).Plus(hidden) else return calls end
+                end
+            end
+        """.trimIndent()).tokenize()).parse()
+        val before = team.niiby.compiler.parser.AstPrinter().print(program)
+        val rawSources = ClassGenerator(program, Analyzer().resolve(program)).generate()
+        val raw = rawSources.mapKeys { (filename, _) -> filename.removeSuffix(".j") + ".class" }
+            .mapValues { (filename, source) ->
+                val assembler = ClassFile()
+                source.byteInputStream().use { assembler.readJasmin(it, filename, false) }
+                assertEquals(0, assembler.errorCount())
+                ByteArrayOutputStream().also(assembler::write).toByteArray()
+            }
+        val optimized = JvmGenerator().generate(program)
+        for (files in listOf(raw, optimized)) {
+            val type = GeneratedClasses(files).loadClass("Flow")
+            assertEquals(Int::class.java, type.getMethod("forever").returnType)
+            val run = type.getMethod("run", Boolean::class.java)
+            assertEquals(21, run.invoke(type.getConstructor().newInstance(), true))
+            assertEquals(2, run.invoke(type.getConstructor().newInstance(), false))
+            assertEquals(14, type.getMethod("viaLoop").invoke(type.getConstructor().newInstance()))
+        }
+        assertEquals(before, team.niiby.compiler.parser.AstPrinter().print(program))
+        val assembly = JasminGenerator().generate(program).getValue("Flow.j")
+        val constantMethod = assembly.substringAfter(".method public constant()I").substringBefore(".end method")
+        assertTrue("14" in constantMethod)
+        assertTrue("iadd" !in constantMethod && "imul" !in constantMethod)
+        Analyzer().analyze(Optimizer().optimize(program))
+    }
+
+    @Test
+    fun `dead code still receives semantic checks before generation`() {
+        for (body in listOf(
+            "if false then missing() end",
+            "while false loop var x : missing end",
+            "return missing()",
+        )) assertThrows(SemanticException::class.java) {
+            generate("class Invalid is method run is $body end end")
+        }
     }
 
     @Test

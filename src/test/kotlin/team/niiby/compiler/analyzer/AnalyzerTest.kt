@@ -33,7 +33,7 @@ class AnalyzerTest {
             "method run is var x : 1 x := true end",
             "method run : Integer => true",
             "method run : Integer is return end",
-            "method run : Integer is if true then return 1 end end",
+            "method run(flag : Boolean) : Integer is if flag then return 1 end end",
             "method run is return 1 end",
         )) assertThrows(SemanticException::class.java) { check(body) }
     }

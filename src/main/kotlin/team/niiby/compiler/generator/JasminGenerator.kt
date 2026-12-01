@@ -1,6 +1,7 @@
 package team.niiby.compiler.generator
 
 import team.niiby.compiler.analyzer.Analyzer
+import team.niiby.compiler.analyzer.Optimizer
 import team.niiby.compiler.analyzer.ConsoleCall
 import team.niiby.compiler.analyzer.SemanticInfo
 import team.niiby.compiler.parser.Block
@@ -13,8 +14,11 @@ import team.niiby.compiler.parser.VariableDeclaration
 
 class JasminGenerator {
     /** Returns the Jasmin source files for the program, keyed by filename. */
-    fun generate(program: Program): Map<String, String> =
-        ClassGenerator(program, Analyzer().resolve(program)).generate()
+    fun generate(program: Program): Map<String, String> {
+        Analyzer().analyze(program)
+        val optimized = Optimizer().optimize(program)
+        return ClassGenerator(optimized, Analyzer().resolve(optimized)).generate()
+    }
 }
 
 internal fun getterName(owner: String, field: String) = "\$read\$$owner\$$field"
