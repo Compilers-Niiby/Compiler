@@ -1,5 +1,6 @@
 package team.niiby.compiler.generator
 
+import team.niiby.compiler.analyzer.NO_VALUE_TYPE
 import team.niiby.compiler.analyzer.STRING_VALUE_TYPE
 import team.niiby.compiler.parser.MethodDeclaration
 import team.niiby.compiler.parser.Parameter
@@ -17,7 +18,7 @@ private val primitiveTypes = mapOf(
     "Integer" to PrimitiveType("I", "i", 1, "java/lang/Integer"),
     "Boolean" to PrimitiveType("Z", "i", 1, "java/lang/Boolean"),
     "Real" to PrimitiveType("D", "d", 2, "java/lang/Double"),
-    "Void" to PrimitiveType("V", "a", 0),
+    NO_VALUE_TYPE to PrimitiveType("V", "a", 0),
 )
 
 internal fun jvmClassName(name: String): String = if (name in jasminKeywords) "\$" + name else name
@@ -47,15 +48,14 @@ internal fun referenceName(type: String): String = descriptor(type).let {
 internal fun parameterDescriptor(parameters: List<Parameter>): String =
     parameters.joinToString("") { descriptor(it.type.typeName()) }
 
-internal fun MethodDeclaration.resultType(): String = returnType?.typeName() ?: "Void"
+internal fun MethodDeclaration.resultType(): String = returnType?.typeName() ?: NO_VALUE_TYPE
 
 internal fun MethodDeclaration.jvmSignature(result: String = resultType()): String =
     "${jvmName()}(${parameterDescriptor(parameters)})${descriptor(result)}"
 
 internal fun MethodDeclaration.jvmName(): String {
-    if (parameters.isEmpty() && resultType() == "Void" && name in setOf("notify", "notifyAll", "wait")) return "\$$name"
+    if (parameters.isEmpty() && resultType() == NO_VALUE_TYPE && name in setOf("notify", "notifyAll", "wait")) return "\$$name"
     fun erases(type: TypeReference): Boolean = type.name in setOf("List", "Class", "AnyValue", "AnyRef") || type.arguments.any(::erases)
-    // Keep overloads distinct even when two O types have the same JVM descriptor.
     if (parameters.none { erases(it.type) }) return name
     val signature = parameters.joinToString("\$") { it.type.typeName().replace('[', '$').replace(']', '$') }
     return "$name\$$signature"

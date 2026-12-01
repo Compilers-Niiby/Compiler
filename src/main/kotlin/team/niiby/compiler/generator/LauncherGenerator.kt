@@ -1,5 +1,6 @@
 package team.niiby.compiler.generator
 
+import team.niiby.compiler.analyzer.NO_VALUE_TYPE
 import team.niiby.compiler.parser.ClassDeclaration
 import team.niiby.compiler.parser.ConstructorDeclaration
 
@@ -44,7 +45,6 @@ internal class LauncherGenerator(private val classes: ClassGenerator) {
                 code.emit("ldc_w $position", pushes = 1)
                 code.emit("aaload", pops = 2, pushes = 1)
                 if (argument.type == "Boolean") {
-                    // parseBoolean alone would silently accept every misspelling as false.
                     val text = code.local("Class")
                     code.store("Class", text)
                     val valid = code.label()
@@ -108,10 +108,10 @@ internal class LauncherGenerator(private val classes: ClassGenerator) {
             code.emit("invokespecial $owner/<init>${classes.constructorDescriptor(candidate.constructor)}",
                 pops = 1 + candidate.arguments.sumOf { slots(it.type) } + markers)
             code.discard("Class")
-            code.returnValue("Void")
+            code.returnValue(NO_VALUE_TYPE)
             code.place(next)
         }
-        code.returnValue("Void")
+        code.returnValue(NO_VALUE_TYPE)
         return code.render("public static main([Ljava/lang/String;)V")
     }
 
@@ -121,7 +121,7 @@ internal class LauncherGenerator(private val classes: ClassGenerator) {
         code.emit("invokevirtual java/io/PrintStream/println(Ljava/lang/String;)V", pops = 2)
         code.emit("iconst_1", pushes = 1)
         code.emit("invokestatic java/lang/System/exit(I)V", pops = 1)
-        code.returnValue("Void")
+        code.returnValue(NO_VALUE_TYPE)
     }
 
     private companion object {

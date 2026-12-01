@@ -6,7 +6,7 @@ import team.niiby.compiler.parser.ConstructorDeclaration
 import team.niiby.compiler.parser.Expression
 import team.niiby.compiler.parser.MethodDeclaration
 
-// A qualified name keeps string literal types distinct from names declared in O source.
+internal const val NO_VALUE_TYPE = "<no-value>"
 internal const val STRING_VALUE_TYPE = "java.lang.String"
 
 internal class SemanticInfo {

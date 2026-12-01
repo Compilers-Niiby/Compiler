@@ -116,21 +116,21 @@ class Analyzer {
                     is VariableDeclaration -> Unit
                     is MethodDeclaration -> {
                         val scope = parameters(member.parameters)
-                        val expected = member.returnType?.let { type(it) } ?: "Void"
+                        val expected = member.returnType?.let { type(it) } ?: NO_VALUE_TYPE
                         val inherited = methods(parent(declaration.type.name), member.name).map { it.declaration }.firstOrNull {
                             it.parameters.map { p -> type(p.type) } == member.parameters.map { p -> type(p.type) }
                         }
-                        if (inherited != null && !assignable(expected, inherited.returnType?.let { type(it) } ?: "Void")) fail("Incompatible override return type", member)
+                        if (inherited != null && !assignable(expected, inherited.returnType?.let { type(it) } ?: NO_VALUE_TYPE)) fail("Incompatible override return type", member)
                         when (val body = member.body) {
                             null -> Unit
                             is ExpressionBody -> requireType(expression(body.expression, scope), expected, body)
                             is Block -> {
                                 block(body, scope, expected)
-                                if (expected != "Void" && body.canCompleteNormally()) fail("Method '${member.name}' may finish without returning $expected", member)
+                                if (expected != NO_VALUE_TYPE && body.canCompleteNormally()) fail("Method '${member.name}' may finish without returning $expected", member)
                             }
                         }
                     }
-                    is ConstructorDeclaration -> block(member.body, parameters(member.parameters), "Void")
+                    is ConstructorDeclaration -> block(member.body, parameters(member.parameters), NO_VALUE_TYPE)
                 }
             }
         }
@@ -153,7 +153,7 @@ class Analyzer {
                 is Block -> block(statement, scope, expected)
                 is VariableDeclaration -> {
                     val value = expression(statement.initializer, scope)
-                    if (value == "Void") fail("A variable needs a value", statement)
+                    if (value == NO_VALUE_TYPE) fail("A variable needs a value", statement)
                     if (!declared.add(statement.name) || statement.name in outer) fail("Duplicate local '${statement.name}'", statement)
                     scope[statement.name] = value
                 }
@@ -168,7 +168,7 @@ class Analyzer {
                     }
                     requireType(expression(statement.value, scope), target, statement)
                 }
-                is ReturnStatement -> requireType(statement.value?.let { expression(it, scope) } ?: "Void", expected, statement)
+                is ReturnStatement -> requireType(statement.value?.let { expression(it, scope) } ?: NO_VALUE_TYPE, expected, statement)
                 is ExpressionStatement -> expression(statement.expression, scope)
                 is IfStatement -> {
                     requireType(expression(statement.condition, scope), "Boolean", statement.condition)
@@ -280,7 +280,7 @@ class Analyzer {
             if (receiver.startsWith("Array[")) when (name) {
                 "Length" -> if (arguments.isEmpty()) return "Integer"
                 "get" -> if (arguments == listOf("Integer")) return element
-                "set" -> if (arguments.size == 2 && arguments[0] == "Integer" && assignable(arguments[1], element)) return "Void"
+                "set" -> if (arguments.size == 2 && arguments[0] == "Integer" && assignable(arguments[1], element)) return NO_VALUE_TYPE
                 "toList" -> if (arguments.isEmpty()) return "List[$element]"
             } else when (name) {
                 "head" -> if (arguments.isEmpty()) return element
@@ -301,13 +301,13 @@ class Analyzer {
                         fail("println expects one string, integer, real, or boolean value", node)
                     }
                     resolution?.consoleCalls?.set(node, ConsoleCall.PRINTLN)
-                    return "Void"
+                    return NO_VALUE_TYPE
                 }
             }
         }
         val selected = candidates[select(candidates.map { it.declaration.parameters.map { p -> type(p.type) } }, arguments, node)]
         resolution?.methods?.set(node, selected)
-        return selected.declaration.returnType?.let { type(it) } ?: "Void"
+        return selected.declaration.returnType?.let { type(it) } ?: NO_VALUE_TYPE
     }
 
     private fun select(signatures: List<List<String>>, arguments: List<String>, node: AstNode): Int {
@@ -356,7 +356,7 @@ class Analyzer {
         owner = classes.getValue(name)
         val result = expression(declaration.initializer, emptyMap())
         owner = previous
-        if (result == "Void") fail("A field needs a value", declaration)
+        if (result == NO_VALUE_TYPE) fail("A field needs a value", declaration)
         activeFields.remove(key)
         fields.getOrPut(name) { mutableMapOf() }[field] = result
         return result
@@ -384,7 +384,11 @@ class Analyzer {
     }
 
     private fun requireType(actual: String, expected: String, node: AstNode) {
-        if (!assignable(actual, expected)) fail("Expected $expected, found $actual", node)
+        if (!assignable(actual, expected)) {
+            val expectedName = if (expected == NO_VALUE_TYPE) "no value" else expected
+            val actualName = if (actual == NO_VALUE_TYPE) "no value" else actual
+            fail("Expected $expectedName, found $actualName", node)
+        }
     }
 
     private fun fail(message: String, node: AstNode): Nothing = throw SemanticException(message, node.span.start)

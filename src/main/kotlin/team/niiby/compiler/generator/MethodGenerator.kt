@@ -189,7 +189,6 @@ internal class MethodGenerator(
 
     private fun readField(field: ResolvedField, receiver: Expression?) {
         if (field.owner == "Integer" || field.owner == "Real") {
-            // A bare Integer/Real qualifier is a type name; an instance expression may have effects.
             if (receiver != null && semantics.types.containsKey(receiver)) {
                 expression(receiver)
                 code.discard(typeOf(receiver))
@@ -220,7 +219,6 @@ internal class MethodGenerator(
     private fun construct(binding: ResolvedConstructor, arguments: List<Expression>) {
         val type = jvmClassName(binding.owner)
         val parameters = binding.declaration?.parameters.orEmpty()
-        // Argument expressions can contain loops. Keep uninitialized references off their stacks.
         val argumentLocals = arguments.zip(parameters).map { (argument, parameter) ->
             val parameterType = parameter.type.typeName()
             val slot = code.local(parameterType)

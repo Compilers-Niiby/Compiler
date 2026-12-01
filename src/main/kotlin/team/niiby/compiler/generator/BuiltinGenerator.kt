@@ -74,7 +74,6 @@ internal class BuiltinGenerator(private val method: MethodGenerator) {
         }
         if (operation in setOf("lt", "le", "gt", "ge", "eq")) {
             if (real) {
-                // NaN must compare false for both the less-than and greater-than families.
                 val compare = if (operation == "lt" || operation == "le") "dcmpg" else "dcmpl"
                 code.emit(compare, pops = 4, pushes = 1)
                 comparison("if$operation", 1)

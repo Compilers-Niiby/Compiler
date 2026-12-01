@@ -1,14 +1,12 @@
 package team.niiby.compiler.lexer
 
 enum class TokenType {
-    // Words and literals
     IDENTIFIER,
     INTEGER_LITERAL,
     REAL_LITERAL,
     BOOLEAN_LITERAL,
     STRING_LITERAL,
 
-    // Core O keywords
     CLASS,
     EXTENDS,
     IS,
@@ -23,11 +21,9 @@ enum class TokenType {
     ELSE,
     RETURN,
 
-    // Team Niiby language extension
     FOR,
     IN,
 
-    // Delimiters
     LEFT_PAREN,
     RIGHT_PAREN,
     LEFT_BRACKET,
@@ -36,7 +32,6 @@ enum class TokenType {
     COLON,
     DOT,
 
-    // Assignment, short method body, and infix operators
     ASSIGN,
     FAT_ARROW,
     PLUS,

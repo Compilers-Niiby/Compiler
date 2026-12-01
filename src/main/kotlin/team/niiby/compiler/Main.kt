@@ -43,7 +43,6 @@ fun main(args: Array<String>) {
     val option = args.firstOrNull()?.takeIf { it in MODES }
     val mode = option ?: "--tokens"
     val operands = if (option == null) args.toList() else args.drop(1)
-    // The initial class is explicit; everything after it belongs to its constructor.
     val files = if (mode == "--run") operands.take(1) else operands
     val programArguments = if (mode == "--run") operands.drop(2) else emptyList()
     val writesOutput = mode == "--generate" || mode == "--jasmin"

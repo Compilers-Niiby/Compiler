@@ -1,5 +1,7 @@
 package team.niiby.compiler.generator
 
+import team.niiby.compiler.analyzer.NO_VALUE_TYPE
+
 internal class MethodCode {
     private val lines = mutableListOf<String>()
     private val catches = mutableListOf<String>()
@@ -74,7 +76,7 @@ internal class MethodCode {
         emit("putfield ${jvmClassName(owner)}/$name ${descriptor(type)}", pops = 1 + slots(type))
 
     fun returnValue(type: String) {
-        if (type == "Void") terminate("return") else terminate("${instructionPrefix(type)}return", slots(type))
+        if (type == NO_VALUE_TYPE) terminate("return") else terminate("${instructionPrefix(type)}return", slots(type))
     }
 
     fun box(type: String) {
@@ -83,7 +85,7 @@ internal class MethodCode {
     }
 
     fun coerce(actual: String, expected: String) {
-        if (boxedClass(expected) == null && expected != "Void") box(actual)
+        if (boxedClass(expected) == null && expected != NO_VALUE_TYPE) box(actual)
     }
 
     fun string(value: String) {

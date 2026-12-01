@@ -1,5 +1,6 @@
 package team.niiby.compiler.generator
 
+import team.niiby.compiler.analyzer.NO_VALUE_TYPE
 import team.niiby.compiler.analyzer.Analyzer
 import team.niiby.compiler.analyzer.Optimizer
 import team.niiby.compiler.analyzer.ConsoleCall
@@ -53,7 +54,6 @@ internal class ClassGenerator(program: Program, private val semantics: SemanticI
 
     private fun generateClass(declaration: ClassDeclaration): String = buildString {
         val owner = declaration.type.name
-        if (owner == "Void") throw GenerationException("The name 'Void' is reserved for methods without a result", declaration.span.start)
         val parent = declaration.parent?.name
         val parentDeclaration = classes[parent]
         val superClass = when {
@@ -96,7 +96,7 @@ internal class ClassGenerator(program: Program, private val semantics: SemanticI
         constructor: ConstructorDeclaration?,
     ): String {
         val parameters = constructor?.parameters.orEmpty()
-        val method = MethodGenerator(semantics, this, owner, "Void", parameters)
+        val method = MethodGenerator(semantics, this, owner, NO_VALUE_TYPE, parameters)
         method.code.apply {
             repeat(markers(constructor)) { local("Class") }
             load(owner, 0)
@@ -105,24 +105,23 @@ internal class ClassGenerator(program: Program, private val semantics: SemanticI
                 load(owner, 0)
                 emit("invokespecial ${jvmClassName(owner)}/${initializerName(it.name)}()V", pops = 1)
             }
-            if (constructor == null || method.block(constructor.body)) returnValue("Void")
+            if (constructor == null || method.block(constructor.body)) returnValue(NO_VALUE_TYPE)
         }
         return method.code.render("public <init>${constructorDescriptor(constructor)}")
     }
 
     private fun generateFieldInitializer(owner: String, field: VariableDeclaration): String {
-        val method = MethodGenerator(semantics, this, owner, "Void")
+        val method = MethodGenerator(semantics, this, owner, NO_VALUE_TYPE)
         val type = semantics.types.getValue(field.initializer)
         val state = stateName(field.name)
         method.code.apply {
-            // Constructors initiate fields in source order. Accessors also initialize dependencies on demand.
             val checkCycle = label()
             val initialize = label()
             load(owner, 0)
             readField(owner, state, "Integer")
             emit("iconst_2", pushes = 1)
             branch("if_icmpne", checkCycle, 2)
-            returnValue("Void")
+            returnValue(NO_VALUE_TYPE)
             place(checkCycle)
             load(owner, 0)
             readField(owner, state, "Integer")
@@ -138,7 +137,7 @@ internal class ClassGenerator(program: Program, private val semantics: SemanticI
             load(owner, 0)
             emit("iconst_2", pushes = 1)
             writeField(owner, state, "Integer")
-            returnValue("Void")
+            returnValue(NO_VALUE_TYPE)
         }
         return method.code.render("private ${initializerName(field.name)}()V")
     }
@@ -161,7 +160,7 @@ internal class ClassGenerator(program: Program, private val semantics: SemanticI
         when (val body = checkNotNull(method.body)) {
             is ExpressionBody -> generator.returnExpression(body.expression)
             is Block -> if (generator.block(body)) {
-                check(result == "Void") { "Missing return in ${method.name}" }
+                check(result == NO_VALUE_TYPE) { "Missing return in ${method.name}" }
                 generator.code.returnValue(result)
             }
         }
@@ -179,7 +178,6 @@ internal class ClassGenerator(program: Program, private val semantics: SemanticI
 
     private fun generateBridge(owner: String, method: MethodDeclaration, inheritedResult: String): String {
         val result = method.resultType()
-        // Jasmin spells access bit 0x0040 "volatile", which means ACC_BRIDGE on methods.
         return MethodCode().apply {
             local(owner)
             load(owner, 0)
