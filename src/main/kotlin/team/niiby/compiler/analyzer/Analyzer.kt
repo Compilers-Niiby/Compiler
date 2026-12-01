@@ -61,81 +61,101 @@ class Analyzer {
         classes.clear()
         fields.clear()
         activeFields.clear()
-        for (declaration in program.classes) {
-            val name = declaration.type.name
-            if (name in builtins || classes.putIfAbsent(name, declaration) != null) fail("Duplicate class '$name'", declaration)
-            if (declaration.type.arguments.isNotEmpty()) fail("User-defined generic classes are not supported", declaration)
-        }
-        for (declaration in program.classes) {
-            owner = declaration
-            declaration.parent?.let { type(it) }
-            val visited = mutableSetOf<String>()
-            var current: String? = declaration.type.name
-            while (current != null) {
-                if (!visited.add(current)) fail("Inheritance cycle", declaration)
-                current = parent(current)
-            }
-            val signatures = mutableSetOf<String>()
-            val methodDeclarations = mutableMapOf<String, MutableList<MethodDeclaration>>()
-            val names = mutableSetOf<String>()
-            for (member in declaration.members) {
-                when (member) {
-                    is VariableDeclaration -> if (!names.add(member.name)) fail("Duplicate field '${member.name}'", member)
-                    is MethodDeclaration -> {
-                        member.parameters.forEach { type(it.type) }
-                        member.returnType?.let { type(it) }
-                        val signature = member.name + member.parameters.map { type(it.type) }
-                        methodDeclarations.getOrPut(signature) { mutableListOf() }.add(member)
-                    }
-                    is ConstructorDeclaration -> {
-                        member.parameters.forEach { type(it.type) }
-                        if (!signatures.add("this" + member.parameters.map { type(it.type) })) fail("Duplicate constructor", member)
-                    }
-                }
-            }
-            for (overloads in methodDeclarations.values) {
-                val forwards = overloads.filter { it.body == null }
-                val definitions = overloads.filter { it.body != null }
-                if (forwards.size > 1 || definitions.size > 1) fail("Duplicate method signature '${overloads.first().name}'", overloads.last())
-                if (definitions.isEmpty()) fail("Missing definition for method '${forwards.single().name}'", forwards.single())
-                if (forwards.isNotEmpty()) {
-                    val forward = forwards.single()
-                    val definition = definitions.single()
-                    if (forward.span.start.offset > definition.span.start.offset) fail("Forward declaration must precede its definition", forward)
-                    if (forward.returnType?.let { type(it) } != definition.returnType?.let { type(it) }) {
-                        fail("Forward declaration return type does not match definition of '${forward.name}'", definition)
-                    }
-                }
-            }
-        }
-        for (declaration in program.classes) {
-            owner = declaration
-            declaration.members.filterIsInstance<VariableDeclaration>().forEach { field(declaration.type.name, it.name, it) }
-            for (member in declaration.members) {
-                when (member) {
-                    is VariableDeclaration -> Unit
-                    is MethodDeclaration -> {
-                        val scope = parameters(member.parameters)
-                        val expected = member.returnType?.let { type(it) } ?: NO_VALUE_TYPE
-                        val inherited = methods(parent(declaration.type.name), member.name).map { it.declaration }.firstOrNull {
-                            it.parameters.map { p -> type(p.type) } == member.parameters.map { p -> type(p.type) }
-                        }
-                        if (inherited != null && !assignable(expected, inherited.returnType?.let { type(it) } ?: NO_VALUE_TYPE)) fail("Incompatible override return type", member)
-                        when (val body = member.body) {
-                            null -> Unit
-                            is ExpressionBody -> requireType(expression(body.expression, scope), expected, body)
-                            is Block -> {
-                                block(body, scope, expected)
-                                if (expected != NO_VALUE_TYPE && body.canCompleteNormally()) fail("Method '${member.name}' may finish without returning $expected", member)
-                            }
-                        }
-                    }
-                    is ConstructorDeclaration -> block(member.body, parameters(member.parameters), NO_VALUE_TYPE)
-                }
-            }
-        }
+        program.classes.forEach(::registerClass)      // pass 1: class names
+        program.classes.forEach(::checkDeclarations)  // pass 2: declarations
+        program.classes.forEach(::checkBodies)        // pass 3: bodies
         return program
     }
+
+    private fun registerClass(declaration: ClassDeclaration) {
+        val name = declaration.type.name
+        if (name in builtins || classes.putIfAbsent(name, declaration) != null) fail("Duplicate class '$name'", declaration)
+        if (declaration.type.arguments.isNotEmpty()) fail("User-defined generic classes are not supported", declaration)
+    }
+
+    private fun checkDeclarations(declaration: ClassDeclaration) {
+        owner = declaration
+        declaration.parent?.let { type(it) }
+        checkInheritanceCycle(declaration)
+        checkDuplicateMembers(declaration)
+        checkForwardDeclarations(declaration)
+    }
+
+    private fun checkInheritanceCycle(declaration: ClassDeclaration) {
+        val visited = mutableSetOf<String>()
+        var current: String? = declaration.type.name
+        while (current != null) {
+            if (!visited.add(current)) fail("Inheritance cycle", declaration)
+            current = parent(current)
+        }
+    }
+
+    private fun checkDuplicateMembers(declaration: ClassDeclaration) {
+        val fieldNames = mutableSetOf<String>()
+        val constructors = mutableSetOf<List<String>>()
+        for (member in declaration.members) {
+            when (member) {
+                is VariableDeclaration -> if (!fieldNames.add(member.name)) fail("Duplicate field '${member.name}'", member)
+                is MethodDeclaration -> {
+                    signature(member.parameters)
+                    member.returnType?.let { type(it) }
+                }
+                is ConstructorDeclaration -> if (!constructors.add(signature(member.parameters))) fail("Duplicate constructor", member)
+            }
+        }
+    }
+
+    // A method may be declared without a body once, before its single definition.
+    private fun checkForwardDeclarations(declaration: ClassDeclaration) {
+        val overloads = declaration.members.filterIsInstance<MethodDeclaration>()
+            .groupBy { it.name + signature(it.parameters) }
+        for (group in overloads.values) {
+            val forwards = group.filter { it.body == null }
+            val definitions = group.filter { it.body != null }
+            if (forwards.size > 1 || definitions.size > 1) fail("Duplicate method signature '${group.first().name}'", group.last())
+            if (definitions.isEmpty()) fail("Missing definition for method '${forwards.single().name}'", forwards.single())
+            val forward = forwards.singleOrNull() ?: continue
+            val definition = definitions.single()
+            if (forward.span.start.offset > definition.span.start.offset) fail("Forward declaration must precede its definition", forward)
+            if (resultType(forward) != resultType(definition)) {
+                fail("Forward declaration return type does not match definition of '${forward.name}'", definition)
+            }
+        }
+    }
+
+    private fun checkBodies(declaration: ClassDeclaration) {
+        owner = declaration
+        declaration.members.filterIsInstance<VariableDeclaration>().forEach { field(declaration.type.name, it.name, it) }
+        for (member in declaration.members) {
+            when (member) {
+                is VariableDeclaration -> Unit
+                is MethodDeclaration -> checkMethod(declaration, member)
+                is ConstructorDeclaration -> block(member.body, parameters(member.parameters), NO_VALUE_TYPE)
+            }
+        }
+    }
+
+    private fun checkMethod(declaration: ClassDeclaration, method: MethodDeclaration) {
+        val expected = resultType(method)
+        val inherited = methods(parent(declaration.type.name), method.name).map { it.declaration }
+            .firstOrNull { signature(it.parameters) == signature(method.parameters) }
+        if (inherited != null && !assignable(expected, resultType(inherited))) fail("Incompatible override return type", method)
+        val scope = parameters(method.parameters)
+        when (val body = method.body) {
+            null -> Unit
+            is ExpressionBody -> requireType(expression(body.expression, scope), expected, body)
+            is Block -> {
+                block(body, scope, expected)
+                if (expected != NO_VALUE_TYPE && body.canCompleteNormally()) {
+                    fail("Method '${method.name}' may finish without returning $expected", method)
+                }
+            }
+        }
+    }
+
+    private fun signature(parameters: List<Parameter>): List<String> = parameters.map { type(it.type) }
+
+    private fun resultType(method: MethodDeclaration): String = method.returnType?.let { type(it) } ?: NO_VALUE_TYPE
 
     private fun parameters(parameters: List<Parameter>): MutableMap<String, String> {
         val scope = mutableMapOf<String, String>()
