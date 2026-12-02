@@ -1,10 +1,18 @@
 package team.niiby.compiler.lexer
 
+/**
+ * Splits O source text into tokens.
+ * Takes the whole source as a string; [tokenize] returns the token list.
+ */
 class Lexer(private val source: String) {
     private var index = 0
     private var line = 1
     private var column = 1
 
+    /**
+     * Scans the whole source, skipping spaces and comments.
+     * Returns all tokens in order, ending with an EOF token; throws [LexerException] on invalid input.
+     */
     fun tokenize(): List<Token> = buildList {
         while (true) {
             skipTrivia()
@@ -25,6 +33,7 @@ class Lexer(private val source: String) {
         }
     }
 
+    /** Skips whitespace, line comments and block comments before the next token. */
     private fun skipTrivia() {
         while (!isAtEnd()) {
             when {
@@ -36,6 +45,7 @@ class Lexer(private val source: String) {
         }
     }
 
+    /** Skips a `//` comment up to the end of the line. */
     private fun skipLineComment() {
         advance()
         advance()
@@ -44,6 +54,7 @@ class Lexer(private val source: String) {
         }
     }
 
+    /** Skips a block comment; throws [LexerException] if it is not closed. */
     private fun skipBlockComment() {
         val start = position()
         advance()
@@ -59,6 +70,10 @@ class Lexer(private val source: String) {
         throw LexerException("Unterminated block comment", start)
     }
 
+    /**
+     * Reads a word that begins at [start].
+     * Returns a keyword token if the word is in [KEYWORDS], otherwise an IDENTIFIER token.
+     */
     private fun scanIdentifier(start: SourcePosition): Token {
         advance()
         while (!isAtEnd() && current().isIdentifierPart()) {
@@ -70,6 +85,10 @@ class Lexer(private val source: String) {
         return token(type, lexeme, start)
     }
 
+    /**
+     * Reads a number that begins at [start].
+     * Returns a REAL_LITERAL if it has a fraction or an exponent, otherwise an INTEGER_LITERAL.
+     */
     private fun scanNumber(start: SourcePosition): Token {
         while (!isAtEnd() && current().isDigit()) {
             advance()
@@ -104,6 +123,10 @@ class Lexer(private val source: String) {
         return token(type, lexeme, start)
     }
 
+    /**
+     * Reads a string literal that begins at [start], checking escape sequences.
+     * Returns a STRING_LITERAL token with the quotes kept; throws [LexerException] if it is not closed.
+     */
     private fun scanString(start: SourcePosition): Token {
         advance()
         while (!isAtEnd() && current() != '\n' && current() != '\r') {
@@ -126,6 +149,10 @@ class Lexer(private val source: String) {
         throw LexerException("Unterminated string literal", start)
     }
 
+    /**
+     * Reads an operator or punctuation symbol at [start], trying two-character symbols first.
+     * Returns its token; throws [LexerException] for an unknown character.
+     */
     private fun scanSymbol(start: SourcePosition): Token {
         val twoCharacterType = when (source.substring(index, minOf(index + 2, source.length))) {
             ":=" -> TokenType.ASSIGN
@@ -147,17 +174,26 @@ class Lexer(private val source: String) {
         return token(type, source.substring(start.offset, index), start)
     }
 
+    /** Builds a token of [type] with [lexeme] that spans from [start] to the current position. */
     private fun token(type: TokenType, lexeme: String, start: SourcePosition) =
         Token(type, lexeme, SourceSpan(start, position()))
 
+    /** Returns the character at the current position. */
     private fun current(): Char = source[index]
 
+    /** Returns the character [distance] positions ahead, or null past the end of the source. */
     private fun peek(distance: Int = 1): Char? = source.getOrNull(index + distance)
 
+    /** Returns true when the whole source has been read. */
     private fun isAtEnd(): Boolean = index >= source.length
 
+    /** Returns the current offset, line and column as a [SourcePosition]. */
     private fun position() = SourcePosition(index, line, column)
 
+    /**
+     * Moves one character forward and updates the line and column.
+     * Treats LF, CR and CRLF as a single line break.
+     */
     private fun advance() {
         if (isAtEnd()) return
 
@@ -180,11 +216,14 @@ class Lexer(private val source: String) {
         }
     }
 
+    /** Returns true if this character can start an identifier: a letter or `_`. */
     private fun Char.isIdentifierStart() = this == '_' || isLetter()
 
+    /** Returns true if this character can continue an identifier: a letter, a digit or `_`. */
     private fun Char.isIdentifierPart() = this == '_' || isLetterOrDigit()
 
     private companion object {
+        /** Reserved words of O mapped to their token types. */
         val KEYWORDS = mapOf(
             "class" to TokenType.CLASS,
             "extends" to TokenType.EXTENDS,
@@ -205,6 +244,7 @@ class Lexer(private val source: String) {
             "in" to TokenType.IN,
         )
 
+        /** One-character symbols mapped to their token types. */
         val SINGLE_CHARACTER_TOKENS = mapOf(
             '(' to TokenType.LEFT_PAREN,
             ')' to TokenType.RIGHT_PAREN,

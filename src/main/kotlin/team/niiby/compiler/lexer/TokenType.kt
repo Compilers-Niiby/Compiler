@@ -1,5 +1,6 @@
 package team.niiby.compiler.lexer
 
+/** Every kind of token the lexer can produce: literals, keywords, symbols and EOF. */
 enum class TokenType {
     IDENTIFIER,
     INTEGER_LITERAL,
