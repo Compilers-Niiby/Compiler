@@ -13,8 +13,12 @@ import team.niiby.compiler.parser.MethodDeclaration
 import team.niiby.compiler.parser.Program
 import team.niiby.compiler.parser.VariableDeclaration
 
+/** Translates an O program into Jasmin assembly text, one `.j` file per class. */
 class JasminGenerator {
-    /** Returns the Jasmin source files for the program, keyed by filename. */
+    /**
+     * Checks [program], optimizes it and analyzes the new tree, then generates Jasmin for every class.
+     * Returns the `.j` sources keyed by filename; throws on a semantic or generation error.
+     */
     fun generate(program: Program): Map<String, String> {
         Analyzer().analyze(program)
         val optimized = Optimizer().optimize(program)
@@ -22,12 +26,18 @@ class JasminGenerator {
     }
 }
 
+/** Returns the name of the generated getter for [field] of class [owner]: `$read$Owner$field`. */
 internal fun getterName(owner: String, field: String) = "\$read\$$owner\$$field"
+/** Returns the name of the generated method that initializes [field]: `$init$field`. */
 private fun initializerName(field: String) = "\$init\$$field"
+/** Returns the name of the hidden field that keeps the initialization state of [field]: `$state$field`. */
 private fun stateName(field: String) = "\$state\$$field"
 
+/** Generates the Jasmin text of every class of [program], using the analyzer's decisions from [semantics]. */
 internal class ClassGenerator(program: Program, private val semantics: SemanticInfo) {
+    /** Classes of the program by name. */
     private val classes = program.classes.associateBy { it.type.name }
+    /** Number of hidden marker parameters for each constructor whose JVM descriptor collides with another one. */
     private val constructorMarkers = buildMap {
         for (declaration in program.classes) {
             val groups = declaration.members.filterIsInstance<ConstructorDeclaration>().groupBy { parameterDescriptor(it.parameters) }
@@ -37,6 +47,7 @@ internal class ClassGenerator(program: Program, private val semantics: SemanticI
         }
     }
 
+    /** Returns the `.j` text of every class keyed by filename, plus the `$OConsole` helper when the program reads input. */
     fun generate(): Map<String, String> = buildMap {
         for (declaration in classes.values) {
             put("${jvmClassName(declaration.type.name)}.j", generateClass(declaration))
@@ -46,12 +57,20 @@ internal class ClassGenerator(program: Program, private val semantics: SemanticI
         }
     }
 
-    // The JVM erases some O parameter types. Hidden null String parameters distinguish colliding constructors.
+    /**
+     * Returns how many hidden String parameters [constructor] gets.
+     * The JVM erases some O parameter types, and null markers keep colliding constructors apart.
+     */
     fun markers(constructor: ConstructorDeclaration?) = constructorMarkers[constructor] ?: 0
 
+    /** Returns the JVM descriptor of [constructor], including its marker parameters, such as `(I)V`. */
     fun constructorDescriptor(constructor: ConstructorDeclaration?): String =
         "(${parameterDescriptor(constructor?.parameters.orEmpty())}${"Ljava/lang/String;".repeat(markers(constructor))})V"
 
+    /**
+     * Generates one class: `.class`, `.super`, fields, constructors, field initializers and getters,
+     * methods, bridge methods and the static entry point. Returns the Jasmin text.
+     */
     private fun generateClass(declaration: ClassDeclaration): String = buildString {
         val owner = declaration.type.name
         val parent = declaration.parent?.name
@@ -89,6 +108,10 @@ internal class ClassGenerator(program: Program, private val semantics: SemanticI
         appendLine(LauncherGenerator(this@ClassGenerator).generate(declaration))
     }
 
+    /**
+     * Generates a constructor: calls `super()`, initializes the fields in order, then runs the constructor body.
+     * A null [constructor] produces the default constructor. Returns the Jasmin method text.
+     */
     private fun generateConstructor(
         owner: String,
         superClass: String,
@@ -110,6 +133,10 @@ internal class ClassGenerator(program: Program, private val semantics: SemanticI
         return method.code.render("public <init>${constructorDescriptor(constructor)}")
     }
 
+    /**
+     * Generates `$init$field`, which computes the field once, using its state flag: 0 not started, 1 in progress, 2 done.
+     * Re-entering while in progress throws, which reports a cycle between fields. Returns the Jasmin method text.
+     */
     private fun generateFieldInitializer(owner: String, field: VariableDeclaration): String {
         val method = MethodGenerator(semantics, this, owner, NO_VALUE_TYPE)
         val type = semantics.types.getValue(field.initializer)
@@ -142,6 +169,7 @@ internal class ClassGenerator(program: Program, private val semantics: SemanticI
         return method.code.render("private ${initializerName(field.name)}()V")
     }
 
+    /** Generates the getter `$read$Owner$field`, which initializes the field if needed and returns its value. */
     private fun generateFieldGetter(owner: String, field: VariableDeclaration): String {
         val type = semantics.types.getValue(field.initializer)
         return MethodCode().apply {
@@ -154,6 +182,10 @@ internal class ClassGenerator(program: Program, private val semantics: SemanticI
         }.render("public final ${getterName(owner, field.name)}()${descriptor(type)}")
     }
 
+    /**
+     * Generates one O method as a Jasmin method, adding the final `return` for a method without a result.
+     * Returns the Jasmin method text.
+     */
     private fun generateMethod(owner: String, method: MethodDeclaration): String {
         val result = method.resultType()
         val generator = MethodGenerator(semantics, this, owner, result, method.parameters)
@@ -167,6 +199,7 @@ internal class ClassGenerator(program: Program, private val semantics: SemanticI
         return generator.code.render("public ${method.jvmSignature()}")
     }
 
+    /** Returns the result types of parent methods that [method] overrides with a different JVM result type. */
     private fun bridgeResults(parent: ClassDeclaration?, method: MethodDeclaration): List<String> =
         generateSequence(parent) { classes[it.parent?.name] }
             .flatMap { it.members.filterIsInstance<MethodDeclaration>() }
@@ -176,6 +209,10 @@ internal class ClassGenerator(program: Program, private val semantics: SemanticI
             .distinctBy(::descriptor)
             .toList()
 
+    /**
+     * Generates a synthetic bridge method with the parent's result type [inheritedResult] that calls [method].
+     * Needed because the JVM tells methods apart by their full descriptor.
+     */
     private fun generateBridge(owner: String, method: MethodDeclaration, inheritedResult: String): String {
         val result = method.resultType()
         return MethodCode().apply {

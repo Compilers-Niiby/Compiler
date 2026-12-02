@@ -4,10 +4,17 @@ import team.niiby.compiler.analyzer.NO_VALUE_TYPE
 import team.niiby.compiler.parser.ClassDeclaration
 import team.niiby.compiler.parser.ConstructorDeclaration
 
+/** Generates the static `main(String[])` of a class, so the class can be the program's initial class. */
 internal class LauncherGenerator(private val classes: ClassGenerator) {
+    /** A converted command-line argument: its type and the local slot that holds it. */
     private data class Argument(val type: String, val slot: Int)
+    /** A constructor that can be called from the command line, with slots for its arguments. */
     private data class Candidate(val constructor: ConstructorDeclaration?, val arguments: List<Argument>)
 
+    /**
+     * Generates `main(String[])`: tries every constructor with Integer, Real or Boolean parameters,
+     * creates the object if exactly one matches, otherwise prints an error and exits with code 1.
+     */
     fun generate(declaration: ClassDeclaration): String {
         val code = MethodCode()
         val input = code.local("Class")
@@ -115,6 +122,7 @@ internal class LauncherGenerator(private val classes: ClassGenerator) {
         return code.render("public static main([Ljava/lang/String;)V")
     }
 
+    /** Prints [message] to standard error and exits with code 1. */
     private fun fail(code: MethodCode, message: String) {
         code.emit("getstatic java/lang/System/err Ljava/io/PrintStream;", pushes = 1)
         code.string(message)

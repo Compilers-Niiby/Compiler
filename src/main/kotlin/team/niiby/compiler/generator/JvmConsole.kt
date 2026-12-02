@@ -3,10 +3,17 @@ package team.niiby.compiler.generator
 import team.niiby.compiler.analyzer.ConsoleCall
 import team.niiby.compiler.parser.Expression
 
+/** Generates the built-in console functions `println` and `readInteger`. */
 internal object JvmConsole {
+    /** Name of the generated helper class for console input. */
     private const val INPUT_CLASS = "\$OConsole"
+    /** File name of the helper class. */
     const val inputFilename = "$INPUT_CLASS.j"
 
+    /**
+     * Generates a console call in [method]: `println` calls `System.out.println` with the overload for the argument type,
+     * `readInteger` calls the helper class.
+     */
     fun emitCall(method: MethodGenerator, call: ConsoleCall, arguments: List<Expression>) {
         val code = method.code
         when (call) {
@@ -21,7 +28,10 @@ internal object JvmConsole {
         }
     }
 
-    // All callers share one scanner so buffered input remains available for the next read.
+    /**
+     * Returns the Jasmin text of `$OConsole`: one static `Scanner` on `System.in` and `readInteger()` that calls `nextInt()`.
+     * All callers share one scanner so buffered input remains available for the next read.
+     */
     fun generateInputClass(): String = """
         .class final $INPUT_CLASS
         .super java/lang/Object

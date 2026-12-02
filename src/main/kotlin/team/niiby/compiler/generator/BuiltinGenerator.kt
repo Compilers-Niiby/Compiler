@@ -7,11 +7,15 @@ import team.niiby.compiler.parser.GroupedExpression
 import team.niiby.compiler.parser.LiteralExpression
 import team.niiby.compiler.parser.UnaryExpression
 
+/** JVM class used for `List[T]`. */
 private const val LIST_CLASS = "java/util/ArrayList"
 
+/** Generates operations on built-in types: numbers, Boolean, Array and List, into the code of [method]. */
 internal class BuiltinGenerator(private val method: MethodGenerator) {
+    /** The instructions of the current method. */
     private val code = method.code
 
+    /** Pushes an integer, real, boolean or string literal; fails if a number does not fit the JVM type. */
     fun literal(literal: LiteralExpression) {
         when (literal.kind) {
             TokenType.INTEGER_LITERAL -> integer(literal.lexeme.toIntOrNull() ?: method.fail(literal, "Integer literal is outside the JVM int range"))
@@ -27,6 +31,7 @@ internal class BuiltinGenerator(private val method: MethodGenerator) {
         }
     }
 
+    /** Generates unary `+` or `-`; handles `-2147483648`, which does not fit as a positive int. */
     fun unary(node: UnaryExpression) {
         val operand = generateSequence(node.operand) { (it as? GroupedExpression)?.expression }.last()
         if (node.operator == TokenType.MINUS && operand is LiteralExpression &&
@@ -39,6 +44,7 @@ internal class BuiltinGenerator(private val method: MethodGenerator) {
         if (node.operator == TokenType.MINUS) negate(method.typeOf(node.operand))
     }
 
+    /** Pushes a built-in constant: `Integer.Min`, `Integer.Max`, `Real.Min`, `Real.Max` or `Real.Epsilon`. */
     fun constant(type: String, name: String) {
         when (type) {
             "Integer" -> integer(if (name == "Min") Int.MIN_VALUE else Int.MAX_VALUE)
@@ -50,6 +56,7 @@ internal class BuiltinGenerator(private val method: MethodGenerator) {
         }
     }
 
+    /** Generates an infix operator such as `+` or `<` on [left] and [right]. */
     fun binary(operator: TokenType, left: Expression, right: Expression) = arithmetic(
         when (operator) {
             TokenType.PLUS -> "add"
@@ -66,6 +73,10 @@ internal class BuiltinGenerator(private val method: MethodGenerator) {
         left, right,
     )
 
+    /**
+     * Generates both operands and the [operation]: `i…` instructions for integers, `d…` when one operand is Real.
+     * Comparisons leave 1 or 0 on the stack.
+     */
     private fun arithmetic(operation: String, left: Expression, right: Expression) {
         val real = method.typeOf(left) == "Real" || method.typeOf(right) == "Real"
         for (operand in listOf(left, right)) {
@@ -84,6 +95,7 @@ internal class BuiltinGenerator(private val method: MethodGenerator) {
         }
     }
 
+    /** Turns a conditional [branch] instruction into a value: pushes 1 if it jumps, otherwise 0. */
     private fun comparison(branch: String, pops: Int) {
         val yes = code.label()
         val end = code.label()
@@ -95,6 +107,7 @@ internal class BuiltinGenerator(private val method: MethodGenerator) {
         code.place(end)
     }
 
+    /** Creates a built-in value: a new array, a new list, or a converted Integer or Real. */
     fun construct(type: String, arguments: List<Expression>) {
         when {
             type.startsWith("Array[") -> {
@@ -120,6 +133,7 @@ internal class BuiltinGenerator(private val method: MethodGenerator) {
         }
     }
 
+    /** Creates an `ArrayList`: empty, with one element, or with an element repeated a given number of times. */
     private fun list(arguments: List<Expression>) {
         when (arguments.size) {
             0 -> {
@@ -141,6 +155,7 @@ internal class BuiltinGenerator(private val method: MethodGenerator) {
         copyList()
     }
 
+    /** Generates a built-in method call on [receiver]: numeric, Boolean or collection methods. */
     fun call(receiver: Expression, name: String, arguments: List<Expression>) {
         val type = method.typeOf(receiver)
         when {
@@ -165,6 +180,7 @@ internal class BuiltinGenerator(private val method: MethodGenerator) {
         }
     }
 
+    /** Generates a method of Integer or Real, such as `Plus`, `Less`, `toReal` or `toInteger`. */
     private fun numericCall(receiver: Expression, type: String, name: String, arguments: List<Expression>) {
         val operation = numericOperations[name]
         if (operation != null) {
@@ -181,6 +197,7 @@ internal class BuiltinGenerator(private val method: MethodGenerator) {
         }
     }
 
+    /** Generates a method of Array or List: `Length`, `get`, `set`, `toList`, `head`, `tail` or `append`. */
     private fun collectionCall(receiver: Expression, type: String, name: String, arguments: List<Expression>) {
         method.expression(receiver)
         when (name) {
@@ -217,11 +234,13 @@ internal class BuiltinGenerator(private val method: MethodGenerator) {
         }
     }
 
+    /** Replaces the array or list on the stack with its length. */
     private fun length(collection: String) {
         val instruction = if (collection.startsWith("Array[")) "arraylength" else "invokevirtual $LIST_CLASS/size()I"
         code.emit(instruction, pops = 1, pushes = 1)
     }
 
+    /** Replaces the collection and index on the stack with the element; unboxes it for a list of numbers or booleans. */
     private fun get(collection: String) {
         val element = elementType(collection)
         if (collection.startsWith("Array[")) {
@@ -243,6 +262,7 @@ internal class BuiltinGenerator(private val method: MethodGenerator) {
         }
     }
 
+    /** Copies the array on the stack into a new `ArrayList`, boxing each element. */
     private fun arrayToList(array: String) {
         val listSlot = code.local("List[Class]")
         newList()
@@ -258,7 +278,10 @@ internal class BuiltinGenerator(private val method: MethodGenerator) {
         code.load("List[Class]", listSlot)
     }
 
-    // The collection is already on the stack. Each iteration supplies one element to the body.
+    /**
+     * Loops over the array or list on the stack. Each iteration pushes one element and runs [body].
+     * [body] returns false if it cannot complete, so no jump back is generated.
+     */
     fun forEachElement(collection: String, body: () -> Boolean) {
         val collectionSlot = code.local(collection)
         val index = code.local("Integer")
@@ -282,11 +305,13 @@ internal class BuiltinGenerator(private val method: MethodGenerator) {
         code.place(end)
     }
 
+    /** Pushes a new, not yet initialized `ArrayList` twice: for the constructor call and for the result. */
     private fun newList() {
         code.emit("new $LIST_CLASS", pushes = 1)
         code.emit("dup", pops = 1, pushes = 2)
     }
 
+    /** Replaces the collection on the stack with a new `ArrayList` that holds the same elements. */
     private fun copyList() {
         val source = code.local("Class")
         code.store("Class", source)
@@ -295,20 +320,25 @@ internal class BuiltinGenerator(private val method: MethodGenerator) {
         code.emit("invokespecial $LIST_CLASS/<init>(Ljava/util/Collection;)V", pops = 2)
     }
 
+    /** Adds the value on the stack to the list below it and drops the `add` result. */
     private fun addElement() {
         code.emit("invokevirtual $LIST_CLASS/add(Ljava/lang/Object;)Z", pops = 2, pushes = 1)
         code.discard("Boolean")
     }
 
+    /** Generates [value] and boxes it if it is a primitive. */
     private fun boxed(value: Expression) {
         method.expression(value)
         code.box(method.typeOf(value))
     }
 
+    /** Returns the instruction prefix for array elements of [type]: `b` for Boolean arrays. */
     private fun elementPrefix(type: String): String = if (type == "Boolean") "b" else instructionPrefix(type)
 
+    /** Negates the number on the stack: `ineg` or `dneg`. */
     private fun negate(type: String) = code.emit("${instructionPrefix(type)}neg", pops = slots(type), pushes = slots(type))
 
+    /** Pushes [value] with the shortest instruction: `iconst`, `bipush`, `sipush` or `ldc_w`. */
     private fun integer(value: Int) {
         val instruction = when (value) {
             -1 -> "iconst_m1"
@@ -320,6 +350,7 @@ internal class BuiltinGenerator(private val method: MethodGenerator) {
         code.emit(instruction, pushes = 1)
     }
 
+    /** Pushes the double [value]. */
     private fun real(value: Double) = code.emit("ldc2_w $value", pushes = 2)
 
     private companion object {
