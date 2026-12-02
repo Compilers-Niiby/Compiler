@@ -4,6 +4,10 @@ import team.niiby.compiler.lexer.SourceSpan
 import team.niiby.compiler.lexer.Token
 import team.niiby.compiler.lexer.TokenType
 
+/**
+ * Builds the abstract syntax tree of an O program by recursive descent.
+ * Takes the token list from the lexer, which must end with exactly one EOF token.
+ */
 class Parser(private val tokens: List<Token>) {
     private var index = 0
 
@@ -16,6 +20,10 @@ class Parser(private val tokens: List<Token>) {
         }
     }
 
+    /**
+     * Parses classes until EOF.
+     * Returns the root node [Program]; throws [ParserException] on a syntax error.
+     */
     fun parse(): Program {
         val classes = mutableListOf<ClassDeclaration>()
         while (!check(TokenType.EOF)) {
@@ -25,6 +33,10 @@ class Parser(private val tokens: List<Token>) {
             classes.lastOrNull()?.span?.end ?: peek().span.end))
     }
 
+    /**
+     * Parses `class Name [extends Parent] is … end`, choosing each member by its first token.
+     * Returns the [ClassDeclaration] with its fields, methods and constructors.
+     */
     private fun parseClass(): ClassDeclaration {
         val start = consume(TokenType.CLASS, "'class'")
         val type = parseType()
@@ -46,12 +58,20 @@ class Parser(private val tokens: List<Token>) {
         return ClassDeclaration(type, parent, members, SourceSpan(start.span.start, end.span.end))
     }
 
+    /**
+     * Parses a type name with optional type arguments, such as `Integer` or `List[Real]`.
+     * Returns a [TypeReference].
+     */
     private fun parseType(): TypeReference {
         val name = consume(TokenType.IDENTIFIER, "a type name")
         val arguments = parseTypeArguments()
         return TypeReference(name.lexeme, arguments, SourceSpan(name.span.start, previous().span.end))
     }
 
+    /**
+     * Parses type arguments in square brackets, if present.
+     * Returns them as a list, or an empty list when there are none.
+     */
     private fun parseTypeArguments(): List<TypeReference> {
         if (!match(TokenType.LEFT_BRACKET)) return emptyList()
         val arguments = mutableListOf<TypeReference>()
@@ -62,6 +82,10 @@ class Parser(private val tokens: List<Token>) {
         return arguments
     }
 
+    /**
+     * Parses `var name : initializer`.
+     * Returns a [VariableDeclaration], used both for fields and for local variables.
+     */
     private fun parseVariable(): VariableDeclaration {
         val start = consume(TokenType.VAR, "'var'")
         val name = consume(TokenType.IDENTIFIER, "a variable name")
@@ -70,6 +94,10 @@ class Parser(private val tokens: List<Token>) {
         return VariableDeclaration(name.lexeme, initializer, SourceSpan(start.span.start, initializer.span.end))
     }
 
+    /**
+     * Parses a method header and its body: `is … end`, `=> expression`, or none for a forward declaration.
+     * Returns a [MethodDeclaration]; its body is null for a forward declaration.
+     */
     private fun parseMethod(): MethodDeclaration {
         val start = consume(TokenType.METHOD, "'method'")
         val name = consume(TokenType.IDENTIFIER, "a method name")
@@ -98,6 +126,10 @@ class Parser(private val tokens: List<Token>) {
         )
     }
 
+    /**
+     * Parses `this(parameters) is … end`.
+     * Returns a [ConstructorDeclaration].
+     */
     private fun parseConstructor(): ConstructorDeclaration {
         val start = consume(TokenType.THIS, "'this'")
         val parameters = parseParameters()
@@ -107,6 +139,10 @@ class Parser(private val tokens: List<Token>) {
         return ConstructorDeclaration(parameters, body, SourceSpan(start.span.start, end.span.end))
     }
 
+    /**
+     * Parses a parenthesized list of `name : Type` parameters, if present.
+     * Returns the parameters, or an empty list when there are no parentheses.
+     */
     private fun parseParameters(): List<Parameter> {
         if (!match(TokenType.LEFT_PAREN)) return emptyList()
         val parameters = mutableListOf<Parameter>()
@@ -122,6 +158,10 @@ class Parser(private val tokens: List<Token>) {
         return parameters
     }
 
+    /**
+     * Parses statements until `end`, or also until `else` when [stopAtElse] is true.
+     * Returns them as a [Block]; does not consume the closing token.
+     */
     private fun parseBlock(stopAtElse: Boolean = false): Block {
         val start = peek().span.start
         val statements = mutableListOf<Statement>()
@@ -133,6 +173,10 @@ class Parser(private val tokens: List<Token>) {
         return Block(statements, SourceSpan(start, end))
     }
 
+    /**
+     * Chooses the statement by its first token: `var`, `while`, `for`, `if`, `return`, or else an expression.
+     * Returns the parsed [Statement].
+     */
     private fun parseStatement(): Statement = when (peek().type) {
         TokenType.VAR -> parseVariable()
         TokenType.WHILE -> parseWhile()
@@ -142,6 +186,10 @@ class Parser(private val tokens: List<Token>) {
         else -> parseExpressionStatement()
     }
 
+    /**
+     * Parses `while condition loop … end`.
+     * Returns a [WhileStatement] with the condition and the body.
+     */
     private fun parseWhile(): WhileStatement {
         val start = consume(TokenType.WHILE, "'while'")
         val condition = parseExpression()
@@ -151,6 +199,10 @@ class Parser(private val tokens: List<Token>) {
         return WhileStatement(condition, body, SourceSpan(start.span.start, end.span.end))
     }
 
+    /**
+     * Parses `for name in collection loop … end`.
+     * Returns a [ForStatement] with the loop variable, the collection and the body.
+     */
     private fun parseFor(): ForStatement {
         val start = consume(TokenType.FOR, "'for'")
         val variable = consume(TokenType.IDENTIFIER, "a for-loop variable")
@@ -162,6 +214,10 @@ class Parser(private val tokens: List<Token>) {
         return ForStatement(variable.lexeme, iterable, body, SourceSpan(start.span.start, end.span.end))
     }
 
+    /**
+     * Parses `if condition then … [else …] end`.
+     * Returns an [IfStatement]; its else branch is null when there is no `else`.
+     */
     private fun parseIf(): IfStatement {
         val start = consume(TokenType.IF, "'if'")
         val condition = parseExpression()
@@ -172,12 +228,20 @@ class Parser(private val tokens: List<Token>) {
         return IfStatement(condition, thenBranch, elseBranch, SourceSpan(start.span.start, end.span.end))
     }
 
+    /**
+     * Parses `return`, with a value only if the next token can start an expression.
+     * Returns a [ReturnStatement].
+     */
     private fun parseReturn(): ReturnStatement {
         val start = consume(TokenType.RETURN, "'return'")
         val value = if (canStartExpression(peek().type)) parseExpression() else null
         return ReturnStatement(value, SourceSpan(start.span.start, value?.span?.end ?: start.span.end))
     }
 
+    /**
+     * Parses an expression; if `:=` follows, the expression becomes the target of an assignment.
+     * Returns an [AssignmentStatement] or an [ExpressionStatement].
+     */
     private fun parseExpressionStatement(): Statement {
         val expression = parseExpression()
         if (!match(TokenType.ASSIGN)) return ExpressionStatement(expression, expression.span)
@@ -190,10 +254,16 @@ class Parser(private val tokens: List<Token>) {
         return AssignmentStatement(expression, value, SourceSpan(expression.span.start, value.span.end))
     }
 
+    /**
+     * Parses a full expression, starting from the weakest operator level.
+     * Returns the root node of the expression.
+     */
     private fun parseExpression(): Expression = parseEquality()
 
+    /** Parses `==`, the weakest binary operator. Returns the expression node. */
     private fun parseEquality(): Expression = parseBinary(::parseComparison, TokenType.EQUAL_EQUAL)
 
+    /** Parses `<`, `>`, `<=` and `>=`. Returns the expression node. */
     private fun parseComparison(): Expression = parseBinary(
         ::parseAddition,
         TokenType.LESS,
@@ -202,10 +272,16 @@ class Parser(private val tokens: List<Token>) {
         TokenType.GREATER_EQUAL,
     )
 
+    /** Parses `+` and `-`. Returns the expression node. */
     private fun parseAddition(): Expression = parseBinary(::parseMultiplication, TokenType.PLUS, TokenType.MINUS)
 
+    /** Parses `*` and `/`, which bind tighter than `+` and `-`. Returns the expression node. */
     private fun parseMultiplication(): Expression = parseBinary(::parseUnary, TokenType.STAR, TokenType.SLASH)
 
+    /**
+     * Parses a left-associative chain of [operators], reading each side with [operand] (the next, tighter level).
+     * Returns a [BinaryExpression] tree, or the single operand when no operator follows.
+     */
     private fun parseBinary(operand: () -> Expression, vararg operators: TokenType): Expression {
         var expression = operand()
         while (peek().type in operators) {
@@ -221,6 +297,10 @@ class Parser(private val tokens: List<Token>) {
         return expression
     }
 
+    /**
+     * Parses unary `+` or `-` before an operand.
+     * Returns a [UnaryExpression], or the operand itself when there is no sign.
+     */
     private fun parseUnary(): Expression {
         if (check(TokenType.PLUS) || check(TokenType.MINUS)) {
             val operator = advance()
@@ -230,6 +310,10 @@ class Parser(private val tokens: List<Token>) {
         return parsePostfix()
     }
 
+    /**
+     * Parses member access `.name` and calls `(arguments)` after a primary expression, repeatedly.
+     * Returns the resulting [MemberExpression] or [CallExpression] chain.
+     */
     private fun parsePostfix(): Expression {
         var expression = parsePrimary()
         while (true) {
@@ -253,6 +337,10 @@ class Parser(private val tokens: List<Token>) {
         }
     }
 
+    /**
+     * Parses a literal, a name with optional type arguments, `this`, or an expression in parentheses.
+     * Returns the expression node; throws [ParserException] if no expression starts here.
+     */
     private fun parsePrimary(): Expression = when (peek().type) {
         TokenType.INTEGER_LITERAL, TokenType.REAL_LITERAL, TokenType.BOOLEAN_LITERAL, TokenType.STRING_LITERAL -> {
             val literal = advance()
@@ -273,6 +361,7 @@ class Parser(private val tokens: List<Token>) {
         else -> fail("Expected an expression")
     }
 
+    /** Returns true if a token of [type] can begin an expression. */
     private fun canStartExpression(type: TokenType): Boolean = when (type) {
         TokenType.INTEGER_LITERAL, TokenType.REAL_LITERAL, TokenType.BOOLEAN_LITERAL, TokenType.STRING_LITERAL,
         TokenType.IDENTIFIER, TokenType.THIS, TokenType.LEFT_PAREN, TokenType.PLUS, TokenType.MINUS,
@@ -280,25 +369,38 @@ class Parser(private val tokens: List<Token>) {
         else -> false
     }
 
+    /** Returns the current token without consuming it. */
     private fun peek(): Token = tokens[index]
 
+    /** Returns the most recently consumed token. */
     private fun previous(): Token = tokens[index - 1]
 
+    /** Returns true if the current token has the given [type]. */
     private fun check(type: TokenType): Boolean = peek().type == type
 
+    /** Consumes the current token and returns it. */
     private fun advance(): Token = tokens[index++]
 
+    /**
+     * Consumes the current token if it has the given [type].
+     * Returns true if it was consumed.
+     */
     private fun match(type: TokenType): Boolean {
         if (!check(type)) return false
         advance()
         return true
     }
 
+    /**
+     * Consumes the current token if it has the given [type] and returns it.
+     * Otherwise throws [ParserException] that names what was [expected].
+     */
     private fun consume(type: TokenType, expected: String): Token {
         if (check(type)) return advance()
         fail("Expected $expected")
     }
 
+    /** Throws a [ParserException] with [message] at the position of the current token. */
     private fun fail(message: String): Nothing {
         val token = peek()
         val found = if (token.type == TokenType.EOF) "end of input" else "'${token.lexeme}'"

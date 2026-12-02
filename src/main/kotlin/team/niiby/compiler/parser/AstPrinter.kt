@@ -2,10 +2,15 @@ package team.niiby.compiler.parser
 
 /** A readable outline for inspecting the parser's result from the command line. */
 class AstPrinter {
+    /**
+     * Takes the root of the tree.
+     * Returns one line per node, indented by depth, with each node's start position.
+     */
     fun print(program: Program): String = buildString {
         appendNode(program, 0)
     }
 
+    /** Appends [node] at the given [depth] and then all its children one level deeper. */
     private fun StringBuilder.appendNode(node: AstNode, depth: Int) {
         val label = when (node) {
             is Program -> "Program"
