@@ -24,7 +24,15 @@ import team.niiby.compiler.parser.WhileStatement
 import team.niiby.compiler.parser.canCompleteNormally
 import team.niiby.compiler.parser.booleanConstant
 
+/**
+ * Simplifies a checked program: folds constant expressions and removes code that can never run.
+ * Builds a new tree with `copy()` and leaves the original unchanged.
+ */
 class Optimizer {
+    /**
+     * Takes a program that already passed the analyzer.
+     * Returns a new, simplified [Program].
+     */
     fun optimize(program: Program): Program = program.copy(classes = program.classes.map { declaration ->
         declaration.copy(members = declaration.members.map { member ->
             when (member) {
@@ -39,6 +47,10 @@ class Optimizer {
         })
     })
 
+    /**
+     * Optimizes the statements of [node]: keeps only the taken branch of a constant `if`,
+     * drops `while false`, and cuts statements after one that cannot complete. Returns the new block.
+     */
     private fun block(node: Block): Block {
         val statements = mutableListOf<Statement>()
         for (statement in node.statements) {
@@ -70,6 +82,10 @@ class Optimizer {
         return node.copy(statements = statements)
     }
 
+    /**
+     * Optimizes [node] bottom-up: children first, then constant unary, binary and method-style operations.
+     * Returns the simplified expression.
+     */
     private fun expression(node: Expression): Expression = when (node) {
         is GroupedExpression -> expression(node.expression).let { if (it is LiteralExpression) it.copy(span = node.span) else node.copy(expression = it) }
         is UnaryExpression -> {
@@ -109,6 +125,10 @@ class Optimizer {
         else -> node
     }
 
+    /**
+     * Computes [node] when both operands are literals and returns one literal.
+     * Returns [node] unchanged for division by zero, integer overflow or a non-finite real.
+     */
     private fun fold(node: BinaryExpression): Expression {
         val left = node.left as? LiteralExpression ?: return node
         val right = node.right as? LiteralExpression ?: return node

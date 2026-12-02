@@ -28,10 +28,18 @@ import team.niiby.compiler.parser.VariableDeclaration
 import team.niiby.compiler.parser.WhileStatement
 import team.niiby.compiler.parser.canCompleteNormally
 
+/**
+ * Checks names, types, calls and inheritance of an O program without changing its tree.
+ * Types are kept as strings such as `Integer`, `Array[Real]` or a class name.
+ */
 class Analyzer {
+    /** Classes of the program by name, filled by pass 1. */
     private val classes = linkedMapOf<String, ClassDeclaration>()
+    /** Already computed field types: class name → field name → type. */
     private val fields = mutableMapOf<String, MutableMap<String, String>>()
+    /** Fields whose type is being computed now; used to detect cycles between field initializers. */
     private val activeFields = mutableSetOf<String>()
+    /** Parents of the built-in types: Integer, Real and Boolean are values, Array, List and strings are references. */
     private val parents = mapOf(
         "Integer" to "AnyValue",
         "Real" to "AnyValue",
@@ -42,10 +50,17 @@ class Analyzer {
         "List" to "AnyRef",
         STRING_VALUE_TYPE to "AnyRef",
     )
+    /** Names of all built-in types, which user classes may not reuse. */
     private val builtins = parents.keys + "Class"
+    /** The class whose code is being checked now; `this` and bare names refer to it. */
     private lateinit var owner: ClassDeclaration
+    /** Where results are recorded during [resolve]; null during a plain [analyze]. */
     private var resolution: SemanticInfo? = null
 
+    /**
+     * Runs [analyze] and records every decision for the code generator.
+     * Returns the [SemanticInfo] tables for [program]; throws [SemanticException] on an error.
+     */
     internal fun resolve(program: Program): SemanticInfo {
         val result = SemanticInfo()
         resolution = result
@@ -57,6 +72,10 @@ class Analyzer {
         return result
     }
 
+    /**
+     * Checks [program] in three passes: class names, declarations, bodies.
+     * Returns the same program unchanged; throws [SemanticException] on the first error.
+     */
     fun analyze(program: Program): Program {
         classes.clear()
         fields.clear()
@@ -67,12 +86,14 @@ class Analyzer {
         return program
     }
 
+    /** Pass 1: remembers the class by name. Rejects duplicate or built-in names and user-defined generics. */
     private fun registerClass(declaration: ClassDeclaration) {
         val name = declaration.type.name
         if (name in builtins || classes.putIfAbsent(name, declaration) != null) fail("Duplicate class '$name'", declaration)
         if (declaration.type.arguments.isNotEmpty()) fail("User-defined generic classes are not supported", declaration)
     }
 
+    /** Pass 2: checks the class declaration without looking into bodies: parent, cycles, duplicates, forward declarations. */
     private fun checkDeclarations(declaration: ClassDeclaration) {
         owner = declaration
         declaration.parent?.let { type(it) }
@@ -81,6 +102,7 @@ class Analyzer {
         checkForwardDeclarations(declaration)
     }
 
+    /** Walks up the parents of the class and fails if the same class appears twice. */
     private fun checkInheritanceCycle(declaration: ClassDeclaration) {
         val visited = mutableSetOf<String>()
         var current: String? = declaration.type.name
@@ -90,6 +112,10 @@ class Analyzer {
         }
     }
 
+    /**
+     * Fails on two fields with one name or two constructors with the same parameter types.
+     * Also checks that every parameter and return type exists.
+     */
     private fun checkDuplicateMembers(declaration: ClassDeclaration) {
         val fieldNames = mutableSetOf<String>()
         val constructors = mutableSetOf<List<String>>()
@@ -105,7 +131,10 @@ class Analyzer {
         }
     }
 
-    // A method may be declared without a body once, before its single definition.
+    /**
+     * A method may be declared without a body once, before its single definition.
+     * Fails on duplicates, a missing definition, a wrong order or a different result type.
+     */
     private fun checkForwardDeclarations(declaration: ClassDeclaration) {
         val overloads = declaration.members.filterIsInstance<MethodDeclaration>()
             .groupBy { it.name + signature(it.parameters) }
@@ -123,6 +152,7 @@ class Analyzer {
         }
     }
 
+    /** Pass 3: checks field initializers, method bodies and constructor bodies of the class. */
     private fun checkBodies(declaration: ClassDeclaration) {
         owner = declaration
         declaration.members.filterIsInstance<VariableDeclaration>().forEach { field(declaration.type.name, it.name, it) }
@@ -135,6 +165,10 @@ class Analyzer {
         }
     }
 
+    /**
+     * Checks one method: a compatible result type when it overrides a parent method, a correctly typed body,
+     * and a `return` on every path when the method has a result type.
+     */
     private fun checkMethod(declaration: ClassDeclaration, method: MethodDeclaration) {
         val expected = resultType(method)
         val inherited = methods(parent(declaration.type.name), method.name).map { it.declaration }
@@ -153,10 +187,16 @@ class Analyzer {
         }
     }
 
+    /** Returns the types of [parameters] in order; used to compare overloads. */
     private fun signature(parameters: List<Parameter>): List<String> = parameters.map { type(it.type) }
 
+    /** Returns the declared result type of [method], or [NO_VALUE_TYPE] when it returns nothing. */
     private fun resultType(method: MethodDeclaration): String = method.returnType?.let { type(it) } ?: NO_VALUE_TYPE
 
+    /**
+     * Builds the starting scope of a method or constructor: parameter name → type.
+     * Fails on two parameters with one name.
+     */
     private fun parameters(parameters: List<Parameter>): MutableMap<String, String> {
         val scope = mutableMapOf<String, String>()
         for (parameter in parameters) {
@@ -165,6 +205,10 @@ class Analyzer {
         return scope
     }
 
+    /**
+     * Checks every statement of [block] in a new scope on top of [outer].
+     * [expected] is the result type that `return` must match.
+     */
     private fun block(block: Block, outer: Map<String, String>, expected: String) {
         val scope = outer.toMutableMap()
         val declared = mutableSetOf<String>()
@@ -208,9 +252,14 @@ class Analyzer {
         }
     }
 
+    /** Returns the type of [node] in [scope] and records it in [SemanticInfo.types] during [resolve]. */
     private fun expression(node: Expression, scope: Map<String, String>): String =
         expressionType(node, scope).also { resolution?.types?.set(node, it) }
 
+    /**
+     * Computes the type of one expression; a name is looked up first in [scope], then among fields, then among methods.
+     * Returns the type; throws [SemanticException] when the expression is invalid.
+     */
     private fun expressionType(node: Expression, scope: Map<String, String>): String = when (node) {
         is LiteralExpression -> when (node.kind) {
             TokenType.INTEGER_LITERAL -> "Integer"
@@ -255,6 +304,10 @@ class Analyzer {
         }
     }
 
+    /**
+     * Checks a constructor call `Name(arguments)` of a class or a built-in type and picks the constructor.
+     * Returns the type of the new object.
+     */
     private fun construct(name: String, types: List<String>, arguments: List<String>, node: AstNode): String {
         if (name in listOf("Array", "List")) {
             if (types.size != 1) fail("$name requires one element type", node)
@@ -277,6 +330,10 @@ class Analyzer {
         return name
     }
 
+    /**
+     * Checks a call of [name] on a value of type [receiver]: built-in methods, class methods,
+     * or `println` and `readInteger` when [allowConsole] is true. Returns the result type.
+     */
     private fun call(receiver: String, name: String, arguments: List<String>, node: AstNode, allowConsole: Boolean = false): String {
         if (receiver in listOf("Integer", "Real")) {
             if (name in listOf("Plus", "Minus", "Mult", "Div", "Rem", "Less", "LessEqual", "Greater", "GreaterEqual", "Equal")) {
@@ -330,6 +387,10 @@ class Analyzer {
         return selected.declaration.returnType?.let { type(it) } ?: NO_VALUE_TYPE
     }
 
+    /**
+     * Picks the overload whose parameters accept [arguments] and are the most specific.
+     * Returns its index; fails when there is no match or more than one best match.
+     */
     private fun select(signatures: List<List<String>>, arguments: List<String>, node: AstNode): Int {
         val matches = signatures.indices.filter { i -> signatures[i].size == arguments.size && arguments.indices.all { assignable(arguments[it], signatures[i][it]) } }
         val best = matches.filter { i -> matches.all { j -> signatures[i].indices.all { assignable(signatures[i][it], signatures[j][it]) } } }
@@ -337,6 +398,7 @@ class Analyzer {
         return best.single()
     }
 
+    /** Returns every method called [method] visible in class [name], including inherited ones not overridden. */
     private fun methods(name: String?, method: String): List<ResolvedMethod> {
         if (name == null) return emptyList()
         val own = classes[name]?.members?.filterIsInstance<MethodDeclaration>()?.filter { it.name == method && it.body != null } ?: emptyList()
@@ -345,11 +407,13 @@ class Analyzer {
             methods(parent(name), method).filter { it.declaration.parameters.map { p -> type(p.type) } !in signatures }
     }
 
+    /** Returns true if class [name] or one of its parents has [field], including `Integer.Min`, `Real.Epsilon` and similar. */
     private fun hasField(name: String?, field: String): Boolean = name != null && (
         classes[name]?.members?.filterIsInstance<VariableDeclaration>()?.any { it.name == field } == true ||
             name in listOf("Integer", "Real") && field in listOf("Min", "Max") || name == "Real" && field == "Epsilon" || hasField(parent(name), field)
         )
 
+    /** Returns the type of field [member] seen from class [name] and records which class declares it. */
     private fun fieldReference(name: String, member: String, node: AstNode): String {
         val type = field(name, member, node)
         resolution?.let {
@@ -362,9 +426,14 @@ class Analyzer {
         return type
     }
 
+    /** Returns true for the built-in constants `Integer.Min`, `Integer.Max`, `Real.Min`, `Real.Max` and `Real.Epsilon`. */
     private fun isNumericConstant(owner: String, field: String) =
         owner in listOf("Integer", "Real") && field in listOf("Min", "Max") || owner == "Real" && field == "Epsilon"
 
+    /**
+     * Returns the type of [field] in class [name], computing it once from the initializer.
+     * Fails on an unknown field or a cycle between field initializers.
+     */
     private fun field(name: String, field: String, node: AstNode): String {
         if (isNumericConstant(name, field)) return name
         fields[name]?.get(field)?.let { return it }
@@ -382,6 +451,7 @@ class Analyzer {
         return result
     }
 
+    /** Checks that the type in [node] exists and returns it as a string, such as `List[Integer]`. */
     private fun type(node: TypeReference): String {
         if (node.name !in builtins && node.name !in classes) fail("Unknown type '${node.name}'", node)
         if (node.name in listOf("Array", "List")) {
@@ -392,8 +462,10 @@ class Analyzer {
         return node.name
     }
 
+    /** Returns the parent type of [name], or null at the top of the hierarchy. */
     private fun parent(name: String): String? = classes[name]?.parent?.name ?: if (name in classes) "Class" else parents[name]
 
+    /** Returns true if a value of type [actual] can be used where [expected] is required: the same type or a subtype. */
     private fun assignable(actual: String, expected: String): Boolean {
         var current: String? = actual
         while (current != null) {
@@ -403,6 +475,7 @@ class Analyzer {
         return false
     }
 
+    /** Fails with "Expected …, found …" at [node] when [actual] is not assignable to [expected]. */
     private fun requireType(actual: String, expected: String, node: AstNode) {
         if (!assignable(actual, expected)) {
             val expectedName = if (expected == NO_VALUE_TYPE) "no value" else expected
@@ -411,5 +484,6 @@ class Analyzer {
         }
     }
 
+    /** Throws a [SemanticException] with [message] at the start of [node]. */
     private fun fail(message: String, node: AstNode): Nothing = throw SemanticException(message, node.span.start)
 }
