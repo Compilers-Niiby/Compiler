@@ -24,13 +24,21 @@ import team.niiby.compiler.parser.Parser
 import team.niiby.compiler.parser.ParserException
 import team.niiby.compiler.parser.Program
 
+/** Usage text printed for --help and for invalid command-line options. */
 private const val USAGE = "Usage: compiler [--tokens|--parse|--analyze|--optimize] [source-file]\n" +
     "       compiler (--generate|--jasmin) [source-file] [output-directory]\n" +
     "       compiler --run source-file class-name [program-arguments...]"
+/** Command-line modes; each runs the pipeline up to a different stage. */
 private val MODES = setOf("--tokens", "--parse", "--analyze", "--optimize", "--generate", "--jasmin", "--run")
+/** Default folder for `.class` files written by --generate. */
 private const val DEFAULT_CLASS_OUTPUT = "target/generated-classes"
+/** Default folder for `.j` files written by --jasmin. */
 private const val DEFAULT_JASMIN_OUTPUT = "target/jasmin"
 
+/**
+ * Entry point of the compiler. Takes a mode, a source file (or standard input) and mode-specific arguments.
+ * Prints the result of the chosen stage; exits with code 1 on a compilation error and 2 on invalid options.
+ */
 fun main(args: Array<String>) {
     if (args.contentEquals(arrayOf("--help"))) {
         println(USAGE)
@@ -103,6 +111,10 @@ fun main(args: Array<String>) {
     }
 }
 
+/**
+ * Compiles [program], writes its classes to a temporary folder and runs [initialClass] on the JVM with [arguments].
+ * Returns the exit code of the program; the temporary folder is deleted afterwards.
+ */
 private fun runProgram(program: Program, initialClass: String, arguments: List<String>): Int {
     val generated = JvmGenerator().generate(program)
     if (program.classes.none { it.type.name == initialClass }) {
@@ -120,6 +132,10 @@ private fun runProgram(program: Program, initialClass: String, arguments: List<S
     }
 }
 
+/**
+ * Writes [generated] files (name to contents) into the [output] folder.
+ * Writes them to a temporary folder first and then moves them, so no half-written file is left.
+ */
 private fun writeGeneratedFiles(output: Path, generated: Map<String, ByteArray>) {
     Files.createDirectories(output)
     val staging = Files.createTempDirectory(output, ".compiler-")
@@ -132,6 +148,7 @@ private fun writeGeneratedFiles(output: Path, generated: Map<String, ByteArray>)
     }
 }
 
+/** Prints [tokens] as a table: type, line:column and lexeme, with special characters escaped. */
 private fun printTokens(tokens: List<Token>) {
     println("%-20s %-18s %s".format("TYPE", "POSITION", "LEXEME"))
     println("-".repeat(62))
